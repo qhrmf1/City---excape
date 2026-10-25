@@ -1,0 +1,14 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>아이템 모델 브라우저 검증</title>
+<style>body{font:20px sans-serif;background:#152932;color:#e8efdf;padding:40px}button{padding:15px;margin:10px}pre{line-height:1.7}progress{width:400px}</style>
+<h1>실제 아이템 모듈 브라우저 검증</h1><p>제품의 ItemSystem·PlayerVitals 독립 검사입니다.</p>
+<button id="chocolate">초콜릿 줍기</button><button id="drink">음료수 줍기</button><button id="run">달리기 시작</button><button id="pause">일시정지</button><button id="reset">초기화</button><progress id="bar" max="100" value="100"></progress><pre id="status"></pre>
+<script type="module">
+import { ItemSystem } from '../src/ItemSystem.js';import { PlayerVitals } from '../src/PlayerVitals.js';
+let v,s,running=false,paused=false,previous=performance.now(),last='';
+const facilities=[{id:0,name:'검증 상점',entrance:{x:100,y:100}}],nav={project:p=>p};
+function reset(){v=new PlayerVitals();s=new ItemSystem(facilities,nav);running=false;paused=false;last='초기화';render();}
+function collect(type){s.random=()=>type==='drink'?.1:.9;const spawned=s.update(10,{x:1000,y:1000},v).spawned[0];const result=s.update(0,{x:spawned.x,y:spawned.y},v);last=`${type} 자동 획득 ${result.collected.length}회`;render();}
+function render(){document.querySelector('#bar').value=v.stamina;document.querySelector('#status').textContent=JSON.stringify({stamina:Number(v.stamina.toFixed(2)),drinkRemaining:Number(v.drinkRemaining.toFixed(2)),running,paused,pickups:s.collected,last},null,2);}
+document.querySelector('#chocolate').onclick=()=>collect('chocolate');document.querySelector('#drink').onclick=()=>collect('drink');document.querySelector('#run').onclick=()=>{running=!running;document.querySelector('#run').textContent=running?'달리기 중지':'달리기 시작';};document.querySelector('#pause').onclick=()=>{paused=!paused;document.querySelector('#pause').textContent=paused?'계속하기':'일시정지';};document.querySelector('#reset').onclick=reset;
+function frame(now){const dt=Math.min(.1,(now-previous)/1000);previous=now;v.update(dt,{active:!paused,moving:running,sprint:running});render();requestAnimationFrame(frame);}reset();requestAnimationFrame(frame);
+</script></html>

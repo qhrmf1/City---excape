@@ -1,0 +1,20 @@
+<!doctype html><html lang="ko"><meta charset="utf-8"><title>City Escape 사운드 검증</title>
+<style>body{font:16px sans-serif;background:#142630;color:#dcebc9;padding:30px}button{padding:12px;margin:5px}pre{white-space:pre-wrap;max-width:900px}</style>
+<h1>사운드 출력 검사</h1><p>제품과 동일한 GameAudio 모듈을 실행합니다. 오디오만 검사하며 게임 진행 상태를 바꾸지 않습니다.</p>
+<button id="start">오디오 시작</button><button id="pause">일시정지</button><button id="mute">음소거 전환</button><button id="reset">오디오 재시작</button>
+<label>음량 <input id="volume" type="range" min="0" max="100" value="40" aria-label="검사 음량"></label>
+<div id="cues"></div><pre id="metrics"></pre>
+<script type="module">
+import { GameAudio } from '/src/GameAudio.js';
+const audio=new GameAudio({storage:null});let active=false;let last=performance.now();
+document.querySelector('#start').onclick=async()=>{await audio.unlock();active=true;audio.setActive(true);audio.play('start');};
+document.querySelector('#pause').onclick=()=>{active=false;audio.setActive(false);};
+document.querySelector('#mute').onclick=()=>audio.toggle();
+document.querySelector('#reset').onclick=async()=>{audio.reset();await audio.unlock();active=true;audio.setActive(true);audio.play('start');};
+document.querySelector('#volume').oninput=event=>audio.setVolume(Number(event.target.value)/100);
+for(const cue of ['gem','reinforcement','damage','tired','helicopter','boarding','win','lose']){
+ const b=document.createElement('button');b.textContent=cue;b.onclick=async()=>{await audio.unlock();if(cue==='win'||cue==='lose'){active=false;audio.finish(cue==='win');}else audio.play(cue,{force:true});};document.querySelector('#cues').append(b);
+}
+function tick(now){audio.update(Math.min(.1,(now-last)/1000),{active});last=now;document.querySelector('#metrics').textContent=JSON.stringify(audio.metrics(),null,2);requestAnimationFrame(tick);}requestAnimationFrame(tick);
+window.addEventListener('pagehide',()=>audio.destroy());
+</script></html>
