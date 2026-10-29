@@ -3,7 +3,7 @@ import { CityMap } from './CityMap.js';
 import { Player } from './Player.js';
 import { WORLD, BUILDINGS, HELIPAD } from './worldData.js';
 import { GameState, formatTime } from './GameState.js';
-import { RobberySystem } from './RobberySystem.js';
+import { RobberySystem, ROBBERY_RADIUS } from './RobberySystem.js';
 import { EscapeSystem } from './EscapeSystem.js';
 import { cityView } from './viewport.js';
 import { PoliceSquad } from './Police.js';
@@ -219,7 +219,7 @@ export class GameScene extends Phaser.Scene {
     const p=this.player.sprite;this.shadow.setPosition(p.x,p.y+20);
     if(active){
       this.state.tick(dt);
-      const earned=this.robbery.update(dt,p,this.robKey.isDown,this.player.moving);
+      const earned=this.robbery.update(dt,p,this.robKey.isDown);
       if(earned){
         this.sparkle(p.x,p.y);
         this.audio.play('gem');
@@ -257,7 +257,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.wasExhausted=this.player.vitals.exhausted;this.lastEscapeAudio=this.escape.phase;
-    this.audio.update(dt,{active:audioActive,moving:canMove&&moved,running:this.player.running,robbing:canMove&&this.robKey.isDown&&!this.player.moving&&this.robbery.target?.remaining>0,threat,helicopter:['arriving','ready','departing'].includes(this.escape.phase),rotorLevel:.2+Math.max(0,1-Math.hypot(p.x-HELIPAD.x,p.y-HELIPAD.y)/1800)});
+    this.audio.update(dt,{active:audioActive,moving:canMove&&moved,running:this.player.running,robbing:canMove&&this.state.phase==='collect'&&this.robKey.isDown&&this.robbery.target?.remaining>0,threat,helicopter:['arriving','ready','departing'].includes(this.escape.phase),rotorLevel:.2+Math.max(0,1-Math.hypot(p.x-HELIPAD.x,p.y-HELIPAD.y)/1800)});
     this.lastAudioPos={x:p.x,y:p.y};
     if(['won','lost'].includes(this.state.phase)&&!this.resultShown){
       this.resultShown=true;
@@ -301,14 +301,14 @@ export class GameScene extends Phaser.Scene {
     this.game.canvas.dataset.police=JSON.stringify(this.police.officers.map(o=>({id:o.id,x:Math.round(o.sprite.x),y:Math.round(o.sprite.y),mode:o.ai.mode,role:o.ai.role,goal:o.ai.goal,post:this.police.tactics.plans.get(o.id)?.goal,route:o.ai.route.length})));
     this.game.canvas.dataset.player=JSON.stringify({x:p.x,y:p.y,body:{x:p.body.x,y:p.body.y,width:p.body.width,height:p.body.height},scale:p.scaleX,health:vitals.health,stamina:vitals.stamina,searches:this.police.nav.searches});
     document.getElementById('position').textContent=`${Math.round(p.x)}, ${Math.round(p.y)}`;
-    document.getElementById('movement').textContent=!this.started?'준비':this.paused?'일시정지':this.state.phase==='lost'?'체포됨':this.state.phase==='won'?'탈출 성공':this.state.phase==='departing'?'헬기 이륙 중':this.robKey.isDown&&f?.remaining>0&&!this.player.moving?'보석 확보 중':this.player.running?'달리기':vitals.exhausted?'기진맥진 · 25%까지 회복':this.player.moving?'걷기':'대기';
+    document.getElementById('movement').textContent=!this.started?'준비':this.paused?'일시정지':this.state.phase==='lost'?'체포됨':this.state.phase==='won'?'탈출 성공':this.state.phase==='departing'?'헬기 이륙 중':this.state.phase==='collect'&&this.robKey.isDown&&f?.remaining>0?(this.player.moving?'이동하며 보석 확보 중':'보석 확보 중'):this.player.running?'달리기':vitals.exhausted?'기진맥진 · 25%까지 회복':this.player.moving?'걷기':'대기';
     const interact=this.started&&!this.paused&&f&&this.state.phase==='collect';
     document.getElementById('interaction').classList.toggle('hidden',!interact);
     if(interact){
       document.getElementById('interaction-title').textContent=f.name;
       document.getElementById('remaining').textContent=f.remaining?`남은 보석 ${f.remaining}개`:'확보 완료';
       document.getElementById('robbery-progress').value=this.robbery.fraction;
-      document.getElementById('interaction-help').textContent=f.remaining?'E를 길게 누르세요 · 이동하거나 놓으면 현재 게이지만 초기화됩니다':'이 시설의 보석을 모두 확보했습니다. 다음 시설로 이동하세요.';
+      document.getElementById('interaction-help').textContent=f.remaining?'E를 길게 누르세요 · 원 안에서는 이동 가능 · E를 놓거나 원 밖으로 나가면 현재 게이지만 초기화됩니다':'이 시설의 보석을 모두 확보했습니다. 다음 시설로 이동하세요.';
     }
     if(this.state.phase==='lost'){
       document.getElementById('objective-title').textContent='체력이 모두 소진됐습니다';
@@ -319,7 +319,10 @@ export class GameScene extends Phaser.Scene {
     }
     for(const {f,ring,label}of this.facilityMarkers){
       label.setText(f.remaining?`◆ ${f.remaining}`:'✓').setAlpha(f.remaining?1:.55);
-      ring.clear().fillStyle(f.remaining?(f.type==='bank'?0x97dcca:0xdfaed0):0x748d79,.7).fillCircle(f.entrance.x,f.entrance.y,29);
+      const color=f.remaining?(f.type==='bank'?0x97dcca:0xdfaed0):0x748d79;
+      ring.clear();
+      if(f.remaining)ring.fillStyle(color,.12).fillCircle(f.entrance.x,f.entrance.y,ROBBERY_RADIUS).lineStyle(1/this.cameras.main.zoom,color,.7).strokeCircle(f.entrance.x,f.entrance.y,ROBBERY_RADIUS);
+      ring.fillStyle(color,.7).fillCircle(f.entrance.x,f.entrance.y,29);
     }
     this.drawMinimap();
   }

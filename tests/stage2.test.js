@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BUILDINGS, HELIPAD, WORLD } from '../src/worldData.js';
 import { GameState, formatTime } from '../src/GameState.js';
-import { RobberySystem } from '../src/RobberySystem.js';
+import { RobberySystem, ROBBERY_RADIUS } from '../src/RobberySystem.js';
 import { EscapeSystem } from '../src/EscapeSystem.js';
 import { cityView } from '../src/viewport.js';
 
@@ -15,12 +15,31 @@ test('releasing E discards only the unfinished gem; revisiting preserves earned 
   robbery.update(5,{x:0,y:0},true,false);assert.equal(state.gems,1);
   robbery.update(bank.interval,bank.entrance,true,false);assert.equal(state.gems,2);assert.equal(bank.remaining,4);
 });
-test('moving, distant input and input without E cannot collect gems',()=>{
+test('distant input and input without E cannot collect gems',()=>{
   const {state,robbery}=setup(),f=robbery.facilities[0];
-  robbery.update(100,f.entrance,true,true);
   robbery.update(100,f.entrance,false,false);
   robbery.update(100,{x:0,y:0},true,false);
   assert.equal(state.gems,0);
+});
+test('moving inside the same circle preserves partial progress and continues collecting while E is held',()=>{
+  const {state,robbery}=setup(),f=robbery.facilities[0],p=f.entrance;
+  robbery.update(.2,{x:p.x-80,y:p.y},true,true);
+  robbery.update(.2,{x:p.x,y:p.y+80},true,true);
+  assert.ok(Math.abs(robbery.progress-.4)<1e-9);
+  assert.equal(robbery.update(.2,{x:p.x+ROBBERY_RADIUS-.01,y:p.y},true,true),1);
+  assert.equal(state.gems,1);assert.equal(f.remaining,5);
+});
+test('leaving the circle or changing shops resets only the unfinished gem',()=>{
+  const {state,robbery}=setup(),f=robbery.facilities[0],other=robbery.facilities[1];
+  robbery.update(.8,f.entrance,true);assert.equal(state.gems,1);assert.ok(robbery.progress>0);
+  robbery.update(0,{x:f.entrance.x+ROBBERY_RADIUS,y:f.entrance.y},true);assert.equal(robbery.progress,0);
+  robbery.update(.2,f.entrance,true);robbery.update(0,other.entrance,true);assert.equal(robbery.progress,0);
+  robbery.update(.1,other.entrance,true);assert.equal(state.gems,1);
+});
+test('a bank empties in 3.6 seconds and a jeweler in 0.7 seconds without extra gems',()=>{
+  const {state,robbery}=setup(),bank=robbery.facilities[0],jewel=robbery.facilities.find(f=>f.type==='jewel');
+  assert.equal(robbery.update(3.59,bank.entrance,true),5);assert.equal(robbery.update(.01,bank.entrance,true),1);assert.equal(bank.remaining,0);
+  assert.equal(robbery.update(.69,jewel.entrance,true),1);assert.equal(robbery.update(.01,jewel.entrance,true),1);assert.equal(jewel.remaining,0);assert.equal(state.gems,8);
 });
 test('all nine facilities total exactly 30 gems; empty facilities cannot be robbed twice',()=>{
   const {state,robbery}=setup();
