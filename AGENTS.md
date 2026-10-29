@@ -9,6 +9,12 @@
 
 ## User-authorized synchronization
 
+### Latest repository state is the starting point
+
+For every task, use the latest accessible state of `qhrmf1/City---excape`, not a cached local snapshot. Before substantive work, read the current remote commit, tree, applicable project instructions, and relevant open PRs. Default to the latest remote `main`. For an explicitly requested branch or a follow-up to an open PR, use that branch's latest head and also check `main` for changes. Do not treat an unmerged PR as if it were already part of `main`.
+
+Reconcile remote changes into the local workspace before editing. Preserve uncommitted changes and other task branches; never use a destructive reset to obtain the latest version. If the requested working branch is ambiguous or changes conflict, ask only for the unresolved decision. If current remote state cannot be verified, report the limitation instead of presenting cached files as current. Record the actual starting branch and commit in the task result when it helps identify the version used.
+
 The user authorized synchronization to `qhrmf1/City---excape` after completed modification tasks, using task branches and pull requests targeting `main`. This supersedes the earlier direct-to-main workflow. Do not create a timer, scheduled job, or continuous watcher. This is task-completion synchronization, not immediate file-save synchronization.
 
 1. Inspect local changes, remote `main`, the task branch, and any existing task PR before editing or publishing. Read existing remote project instructions if they change. Preserve collaborators' changes. Start a new task branch from the latest reconciled `main`; continue an existing branch only for follow-ups to its open PR. Never reset a branch with unmerged work.
