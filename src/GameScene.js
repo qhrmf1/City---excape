@@ -14,7 +14,7 @@ import { ItemSystem, ITEM_STYLE } from './ItemSystem.js';
 export class GameScene extends Phaser.Scene {
   constructor(){super('city');}
   create(data={}){
-    this.started=Boolean(data.autostart);this.paused=false;this.resultShown=false;this.lastHud=-1000;this.toastUntil=0;
+    this.started=Boolean(data.autostart);this.paused=false;this.resultShown=false;this.lastHud=-1000;this.toastUntil=0;this.defeatReason='';
     this.audio=this.registry.get('cityAudio');
     if(!this.audio){
       const audio=new GameAudio();this.audio=audio;this.registry.set('cityAudio',audio);
@@ -29,7 +29,7 @@ export class GameScene extends Phaser.Scene {
     if(!this.textures.exists('thief'))this.makePlayerTexture();
     this.player=new Player(this);
     this.physics.add.collider(this.player.sprite,this.map.solids);
-    this.police=new PoliceSquad(this,this.map,this.player,()=>this.takeDamage());
+    this.police=new PoliceSquad(this,this.map,this.player,source=>this.takeDamage(source));
     this.items=new ItemSystem(this.robbery.facilities,this.police.nav);this.itemViews=new Map();
     this.robKey=this.input.keyboard.addKey('E');
     this.shadow=this.add.ellipse(0,0,50,19,0x172e2b,.28).setDepth(9);
@@ -125,7 +125,7 @@ export class GameScene extends Phaser.Scene {
     this.paused=value;this.player.sprite.setVelocity(0);
     this.audio.setActive(!value&&this.started&&!this.resultShown);
     if(!value)this.activateAudio();
-    if(value)for(const officer of this.police.officers)officer.sprite.setVelocity(0);
+    if(value)this.police.stop();
     document.getElementById('pause').classList.toggle('hidden',!value);
     if(value)document.getElementById('interaction').classList.add('hidden');
   }
@@ -134,15 +134,16 @@ export class GameScene extends Phaser.Scene {
     document.getElementById('toast').classList.remove('hidden');
     this.toastUntil=this.time.now+4200;
   }
-  takeDamage(){
+  takeDamage(source='police'){
     if(!this.started||this.paused||!['collect','escape'].includes(this.state.phase))return;
-    if(!this.player.vitals.hit())return;
+    if(!(source==='shell'?this.player.vitals.kill():this.player.vitals.hit()))return;
+    this.defeatReason=source;
     this.audio.play('damage');
     document.getElementById('app').classList.add('hurt');
     this.time.delayedCall(250,()=>document.getElementById('app').classList.remove('hurt'));
     if(this.player.vitals.health===0){
       this.state.lose();this.player.sprite.setVelocity(0);
-      for(const officer of this.police.officers)officer.sprite.setVelocity(0);
+      this.police.stop();
     }else this.toast(`경찰과 접촉! 체력 ${this.player.vitals.health}칸 · 1.5초 무적`);
   }
   makePlayerTexture(){
@@ -226,7 +227,8 @@ export class GameScene extends Phaser.Scene {
         const added=this.police.sync(this.state.gems);
         if(added)this.audio.play('reinforcement');
         this.police.alarm(p.body.center);
-        this.toast(this.state.gems===30?'보석 30개 확보! 경찰을 피해 헬기장으로 이동하세요.':added?`경찰 증원! ${this.police.officers.length}명 · 보석 ${this.state.gems}/30`:`보석 +${earned} · ${this.state.gems} / 30`);
+        const units=`경찰 ${this.police.officers.length} · 경찰차 ${this.police.fleet.cars.length} · 탱크 ${this.police.fleet.tanks.length}`;
+        this.toast(this.state.gems===30?'보석 30개 확보 · 탱크 추가 증원! 헬기장으로 이동하세요.':added?`증원! ${units} · 보석 ${this.state.gems}/30`:`보석 +${earned} · ${this.state.gems} / 30`);
       }
       this.escape.update(dt,p);
       this.rotor.angle+=dt*1600;
@@ -266,7 +268,7 @@ export class GameScene extends Phaser.Scene {
       this.audio.finish(won);
       document.getElementById('result-label').textContent=won?'MISSION COMPLETE':'BUSTED';
       document.getElementById('result-title').textContent=won?'도시 탈출 성공!':'경찰에게 붙잡혔습니다';
-      document.getElementById('result-description').textContent=won?'보석 30개를 확보하고 도시를 떠났습니다.':'달리기와 골목을 활용하고, 털이 도중에도 경찰 위치를 살피세요.';
+      document.getElementById('result-description').textContent=won?'보석 30개를 확보하고 도시를 떠났습니다.':this.defeatReason==='shell'?'탱크 포탄에 맞았습니다. 조준선이 보이면 옆으로 피하거나 건물 뒤로 숨으세요.':'생명 1개가 소진됐습니다. 달리기와 골목을 활용해 추격을 피하세요.';
       document.getElementById('result-gems').textContent=`${this.state.gems} / 30`;
       document.getElementById('result-time-label').textContent=won?'탈출 시간':'생존 시간';
       document.getElementById('result-time').textContent=formatTime(this.state.elapsed);
@@ -281,8 +283,8 @@ export class GameScene extends Phaser.Scene {
     document.getElementById('gems').textContent=this.state.gems;
     document.getElementById('timer').textContent=formatTime(this.state.elapsed);
     const vitals=this.player.vitals;
-    document.getElementById('health').textContent='♥'.repeat(vitals.health)+'♡'.repeat(3-vitals.health);
-    document.getElementById('health').setAttribute('aria-label',`체력 ${vitals.health}/3`);
+    document.getElementById('health').textContent='♥'.repeat(vitals.health)+'♡'.repeat(vitals.maxHealth-vitals.health);
+    document.getElementById('health').setAttribute('aria-label',`생명 ${vitals.health}/${vitals.maxHealth}`);
     document.getElementById('stamina').value=vitals.stamina;
     document.getElementById('stamina-value').textContent=`${Math.round(vitals.stamina)}%`;
     const boost=document.getElementById('boost-status');
@@ -291,11 +293,13 @@ export class GameScene extends Phaser.Scene {
     document.getElementById('stamina').classList.toggle('boosted',vitals.drinkRemaining>0);
     this.game.canvas.dataset.items=JSON.stringify({nextIn:Number((10-this.items.elapsed).toFixed(2)),spawned:this.items.spawned,collected:this.items.collected,drinkRemaining:vitals.drinkRemaining,items:this.items.items});
     document.getElementById('stamina').classList.toggle('exhausted',vitals.exhausted);
-    document.getElementById('police-count').textContent=this.police.officers.length;
+    document.getElementById('police-count').textContent=this.police.totalUnits;
     const modes={patrol:0,alert:0,chase:0,search:0};
     for(const officer of this.police.officers)modes[officer.ai.mode]++;
     const tactics=this.police.tactics.snapshot(),r=tactics.roles;
-    document.getElementById('ai-summary').textContent=tactics.phase==='respond'?`상점 경보 · 전원 출동 ${r.respond}`:tactics.phase==='contain'?`추격 ${r.pressure} · 선점 ${r.intercept+r.block} · 측면 ${r.flank}`:tactics.phase==='search'?`시야 상실 · 분산 수색 ${r.search}`:`구역 순찰 ${this.police.officers.length}`;
+    const squadText=tactics.phase==='respond'?`상점 경보 · 전원 출동 ${r.respond}`:tactics.phase==='contain'?`추격 ${r.pressure} · 선점 ${r.intercept+r.block} · 측면 ${r.flank}`:tactics.phase==='search'?`시야 상실 · 분산 수색 ${r.search}`:`구역 순찰 ${this.police.officers.length}`;
+    document.getElementById('ai-summary').textContent=`경찰 ${this.police.officers.length} · 경찰차 ${this.police.fleet.cars.length} · 탱크 ${this.police.fleet.tanks.length}\n${squadText}`;
+    this.game.canvas.dataset.vehicles=JSON.stringify(this.police.fleet.snapshot());
     this.game.canvas.dataset.tactics=JSON.stringify(tactics);
     document.getElementById('app').classList.toggle('chased',this.started&&!this.paused&&!this.resultShown&&this.police.officers.some(o=>o.ai.mode==='chase'&&Math.hypot(o.sprite.x-p.x,o.sprite.y-p.y)<600));
     this.game.canvas.dataset.police=JSON.stringify(this.police.officers.map(o=>({id:o.id,x:Math.round(o.sprite.x),y:Math.round(o.sprite.y),mode:o.ai.mode,role:o.ai.role,goal:o.ai.goal,post:this.police.tactics.plans.get(o.id)?.goal,route:o.ai.route.length})));
@@ -341,6 +345,8 @@ export class GameScene extends Phaser.Scene {
       ctx.fillStyle='#'+ROLE_STYLE[officer.ai.role||'patrol'].color.toString(16).padStart(6,'0');ctx.beginPath();ctx.arc(officer.sprite.x*sx,officer.sprite.y*sy,2.8,0,Math.PI*2);ctx.fill();
     }
     for(const item of this.items.items){ctx.fillStyle='#'+ITEM_STYLE[item.type].color.toString(16);ctx.fillRect(item.x*sx-3,item.y*sy-3,6,6);}
+    for(const car of this.police.fleet.cars){ctx.fillStyle='#88d7ff';ctx.fillRect(car.sprite.x*sx-4,car.sprite.y*sy-3,8,6);if(car.driver.body.enable){ctx.beginPath();ctx.arc(car.driver.x*sx,car.driver.y*sy,2.5,0,Math.PI*2);ctx.fill();}}
+    for(const tank of this.police.fleet.tanks){ctx.fillStyle='#ffc17b';ctx.beginPath();ctx.moveTo(tank.sprite.x*sx,tank.sprite.y*sy-5);ctx.lineTo(tank.sprite.x*sx+5,tank.sprite.y*sy+4);ctx.lineTo(tank.sprite.x*sx-5,tank.sprite.y*sy+4);ctx.closePath();ctx.fill();}
     if(this.state.phase!=='won'&&this.state.phase!=='departing'){
       const p=this.player.sprite;ctx.fillStyle='#172c2c';ctx.beginPath();ctx.arc(p.x*sx,p.y*sy,6,0,Math.PI*2);ctx.fill();
       ctx.fillStyle='#fff2aa';ctx.beginPath();ctx.arc(p.x*sx,p.y*sy,3.5,0,Math.PI*2);ctx.fill();

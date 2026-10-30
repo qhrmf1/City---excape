@@ -24,16 +24,14 @@ test('stamina drains, exhausts, recovers and stays frozen while paused',()=>{
   assert.ok(v.stamina>25);v.update(1/60,{moving:true,sprint:true});assert.equal(v.running,true);
   for(let i=0;i<600;i++)v.update(1/60);assert.equal(v.stamina,100);
 });
-test('contact removes one heart, protects for 1.5 seconds, and health zero ends the run',()=>{
-  const v=new PlayerVitals(),s=new GameState();assert.equal(v.hit(),true);assert.equal(v.health,2);
-  for(let i=0;i<89;i++){v.update(1/60);assert.equal(v.hit(),false);}
-  v.update(.03);assert.equal(v.hit(),true);assert.equal(v.health,1);
-  v.update(1.51);assert.equal(v.hit(),true);assert.equal(v.health,0);assert.equal(v.hit(),false);
+test('one life is lost on contact, game over stops the run, and restart restores one life',()=>{
+  const v=new PlayerVitals(),s=new GameState();assert.equal(v.health,1);assert.equal(v.hit(),true);assert.equal(v.health,0);assert.equal(v.hit(),false);
   s.lose();s.tick(30);assert.equal(s.phase,'lost');assert.equal(s.elapsed,0);assert.equal(s.addGem(),false);
-  const fresh=new PlayerVitals();assert.equal(fresh.health,3);assert.equal(fresh.stamina,100);
+  const fresh=new PlayerVitals();assert.equal(fresh.health,1);assert.equal(fresh.stamina,100);
 });
-test('reinforcements add exactly one officer per three gems, reaching 12 at 30, with capped speed',()=>{
-  for(let gems=0;gems<=30;gems++){const r=reinforcement(gems);assert.equal(r.count,2+Math.floor(gems/3));assert.ok(Math.abs(r.speed-155*(1+.04*Math.floor(gems/3)))<1e-9);}
+test('reinforcements use the new cumulative five-gem schedule with one car and two tanks',()=>{
+  const expected=[[0,1,0,0],[5,3,0,0],[10,3,1,0],[15,5,1,0],[20,5,1,1],[25,7,1,1],[30,7,1,2]];
+  for(let g=0;g<=30;g++){const wave=expected.filter(w=>g>=w[0]).at(-1),r=reinforcement(g);assert.equal(r.count,wave[1]);assert.equal(r.cars,wave[2]);assert.equal(r.tanks,wave[3]);assert.equal(r.speed,155);}
   assert.deepEqual(reinforcement(300),reinforcement(30));
 });
 test('all reinforcements spawn clear of physical obstacles and at least 800px away',()=>{

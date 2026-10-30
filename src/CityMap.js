@@ -2,7 +2,7 @@ import { WORLD, BUILDINGS, HELIPAD } from './worldData.js';
 export class CityMap {
   constructor(scene) {
     this.scene = scene;
-    this.obstacles=[];
+    this.obstacles=[];this.revision=0;this.nextObstacleId=0;
     this.solids = scene.physics.add.staticGroup();
     const g = scene.add.graphics();
     g.fillStyle(0x547763).fillRect(0,0,WORLD.width,WORLD.height);
@@ -47,10 +47,17 @@ export class CityMap {
     // City boundary is visible and solid through world bounds.
     g.lineStyle(24,0x365647).strokeRect(12,12,WORLD.width-24,WORLD.height-24);
   }
-  solid(x,y,w,h) {
-    this.obstacles.push({x,y,w,h});
+  solid(x,y,w,h,{kind='wall',destructible=false,visual=null}={}) {
     const obj = this.scene.add.rectangle(x+w/2,y+h/2,w,h,0,0);
+    this.obstacles.push({id:this.nextObstacleId++,x,y,w,h,kind,destructible,visual,object:obj});
     this.solids.add(obj); return obj;
+  }
+  destroyObstacle(id){
+    const obstacle=this.obstacles.find(o=>o.id===id);
+    if(!obstacle?.destructible)return false;
+    obstacle.visual?.destroy();obstacle.object.destroy?.();
+    this.obstacles=this.obstacles.filter(o=>o!==obstacle);this.revision++;
+    return true;
   }
   label(x,y,text,size,color=0xffffff) {
     return this.scene.add.text(x,y,text,{fontFamily:'Arial, sans-serif',fontSize:size,color:'#'+color.toString(16).padStart(6,'0'),fontStyle:'bold'}).setOrigin(.5).setDepth(3);
@@ -77,7 +84,7 @@ export class CityMap {
     g.fillStyle(awning).fillRoundedRect(b.x+16,b.y+b.h-41,b.w-32,34,3);
     if(b.type==='bakery') for(let x=b.x+20;x<b.x+b.w-20;x+=32)g.fillStyle(0xf3dbaf).fillRect(x,b.y+b.h-41,15,34);
     this.label(doorX,b.y+b.h-24,b.name,14,b.type==='bakery'?0x473f32:0xf2eddb);
-    this.solid(b.x,b.y,b.w,b.h+15);
+    this.solid(b.x,b.y,b.w,b.h+15,{kind:'building'});
   }
   tree(x,y) {
     const g=this.scene.add.graphics().setDepth(2);
@@ -86,7 +93,7 @@ export class CityMap {
     g.fillStyle(0x315e48).fillCircle(x,y-10,28);
     g.fillStyle(0x477d54).fillCircle(x-7,y-18,24);
     g.fillStyle(0x60915d).fillCircle(x-10,y-24,14);
-    this.solid(x-11,y-7,22,25);
+    this.solid(x-11,y-7,22,25,{kind:'tree',destructible:true,visual:g});
   }
   car(x,y,color) {
     const g=this.scene.add.graphics();
@@ -96,6 +103,6 @@ export class CityMap {
     g.fillStyle(0x395960).fillRoundedRect(x-16,y-14,32,39,5);
     g.fillStyle(0x8eafac).fillRect(x-14,y-12,28,9);
     g.fillStyle(0xf5db9c).fillRect(x-15,y-36,8,5).fillRect(x+7,y-36,8,5);
-    this.solid(x-23,y-39,46,78);
+    this.solid(x-23,y-39,46,78,{kind:'parked-car',destructible:true,visual:g});
   }
 }

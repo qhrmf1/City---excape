@@ -1,5 +1,5 @@
 export const PATROL_POINTS=[{x:120,y:700},{x:1190,y:700},{x:1925,y:700},{x:2780,y:1300},{x:1925,y:1840},{x:1190,y:1840},{x:120,y:1840},{x:1190,y:2300}];
-export function reinforcement(gems){const level=Math.min(10,Math.floor(Math.max(0,gems)/3));return {count:2+level,speed:155*Math.min(1.4,1+.04*level)};}
+export { reinforcement } from './Reinforcements.js';
 export function spawnPoint(nav,player,others,id){
   let best=null,score=Infinity;
   for(let i=(id*17)%31;i<nav.nodes.length;i+=31){
