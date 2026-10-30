@@ -10,6 +10,7 @@ import { PoliceSquad } from './Police.js';
 import { GameAudio } from './GameAudio.js';
 import { ROLE_STYLE } from './PoliceTactics.js';
 import { ItemSystem, ITEM_STYLE } from './ItemSystem.js';
+import { DeveloperPanel } from './DeveloperPanel.js';
 
 export class GameScene extends Phaser.Scene {
   constructor(){super('city');}
@@ -87,6 +88,8 @@ export class GameScene extends Phaser.Scene {
       this.scale.off('resize',this.fitCity,this);
     });
     this.game.canvas.tabIndex=0;
+    this.developer=new DeveloperPanel(this);
+    this.events.once('shutdown',()=>this.developer.destroy());
     this.game.canvas.setAttribute('aria-label','도시 전체 게임 화면. WASD 또는 방향키 이동, Shift 달리기, E 시설 털기, ESC 일시정지');
     if(this.started){this.audio.setActive(true);this.audio.play('start');this.game.canvas.focus();}
     this.refreshHud();
@@ -268,7 +271,7 @@ export class GameScene extends Phaser.Scene {
       this.audio.finish(won);
       document.getElementById('result-label').textContent=won?'MISSION COMPLETE':'BUSTED';
       document.getElementById('result-title').textContent=won?'도시 탈출 성공!':'경찰에게 붙잡혔습니다';
-      document.getElementById('result-description').textContent=won?'보석 30개를 확보하고 도시를 떠났습니다.':this.defeatReason==='shell'?'탱크 포탄에 맞았습니다. 조준선이 보이면 옆으로 피하거나 건물 뒤로 숨으세요.':'생명 1개가 소진됐습니다. 달리기와 골목을 활용해 추격을 피하세요.';
+      document.getElementById('result-description').textContent=won?'보석 30개를 확보하고 도시를 떠났습니다.':this.defeatReason==='shell'?'탱크 포탄에 맞았습니다. 조준선이 보이면 옆으로 피하거나 건물 뒤로 숨으세요.':'생명이 모두 소진됐습니다. 달리기와 골목을 활용해 추격을 피하세요.';
       document.getElementById('result-gems').textContent=`${this.state.gems} / 30`;
       document.getElementById('result-time-label').textContent=won?'탈출 시간':'생존 시간';
       document.getElementById('result-time').textContent=formatTime(this.state.elapsed);
@@ -283,7 +286,7 @@ export class GameScene extends Phaser.Scene {
     document.getElementById('gems').textContent=this.state.gems;
     document.getElementById('timer').textContent=formatTime(this.state.elapsed);
     const vitals=this.player.vitals;
-    document.getElementById('health').textContent='♥'.repeat(vitals.health)+'♡'.repeat(vitals.maxHealth-vitals.health);
+    document.getElementById('health').textContent=vitals.maxHealth>5?`♥ ${vitals.health}/${vitals.maxHealth}`:'♥'.repeat(vitals.health)+'♡'.repeat(vitals.maxHealth-vitals.health);
     document.getElementById('health').setAttribute('aria-label',`생명 ${vitals.health}/${vitals.maxHealth}`);
     document.getElementById('stamina').value=vitals.stamina;
     document.getElementById('stamina-value').textContent=`${Math.round(vitals.stamina)}%`;
@@ -303,7 +306,7 @@ export class GameScene extends Phaser.Scene {
     this.game.canvas.dataset.tactics=JSON.stringify(tactics);
     document.getElementById('app').classList.toggle('chased',this.started&&!this.paused&&!this.resultShown&&this.police.officers.some(o=>o.ai.mode==='chase'&&Math.hypot(o.sprite.x-p.x,o.sprite.y-p.y)<600));
     this.game.canvas.dataset.police=JSON.stringify(this.police.officers.map(o=>({id:o.id,x:Math.round(o.sprite.x),y:Math.round(o.sprite.y),mode:o.ai.mode,role:o.ai.role,goal:o.ai.goal,post:this.police.tactics.plans.get(o.id)?.goal,route:o.ai.route.length})));
-    this.game.canvas.dataset.player=JSON.stringify({x:p.x,y:p.y,body:{x:p.body.x,y:p.body.y,width:p.body.width,height:p.body.height},scale:p.scaleX,health:vitals.health,stamina:vitals.stamina,searches:this.police.nav.searches});
+    this.game.canvas.dataset.player=JSON.stringify({x:p.x,y:p.y,body:{x:p.body.x,y:p.body.y,width:p.body.width,height:p.body.height},scale:p.scaleX,health:vitals.health,maxHealth:vitals.maxHealth,speedMultiplier:this.player.speedMultiplier,stamina:vitals.stamina,searches:this.police.nav.searches});
     document.getElementById('position').textContent=`${Math.round(p.x)}, ${Math.round(p.y)}`;
     document.getElementById('movement').textContent=!this.started?'준비':this.paused?'일시정지':this.state.phase==='lost'?'체포됨':this.state.phase==='won'?'탈출 성공':this.state.phase==='departing'?'헬기 이륙 중':this.state.phase==='collect'&&this.robKey.isDown&&f?.remaining>0?(this.player.moving?'이동하며 보석 확보 중':'보석 확보 중'):this.player.running?'달리기':vitals.exhausted?'기진맥진 · 25%까지 회복':this.player.moving?'걷기':'대기';
     const interact=this.started&&!this.paused&&f&&this.state.phase==='collect';
