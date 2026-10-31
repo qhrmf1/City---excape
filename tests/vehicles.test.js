@@ -6,7 +6,7 @@ import { RoadNavigation, RoadFollower, CarCycle, TankAim, segmentRect, firstShel
 import { FOOT_SPEED,CAR_SPEED,TANK_SPEED,reinforcement } from '../src/Reinforcements.js';
 import { PlayerVitals } from '../src/PlayerVitals.js';
 import { spawnPoint } from '../src/PoliceAI.js';
-function makeMap(){const chain=new Proxy({}, {get:()=>()=>chain});const scene={physics:{add:{staticGroup:()=>({add(){}})}},add:{graphics:()=>chain,rectangle:()=>({destroy(){}}),text:()=>chain}};return new CityMap(scene);}
+function makeMap(){const chain=new Proxy({}, {get:()=>()=>chain});const scene={textures:{exists:()=>true},physics:{add:{staticGroup:()=>({add(){}})}},add:{image:()=>chain,graphics:()=>chain,rectangle:()=>({destroy(){}}),text:()=>chain}};return new CityMap(scene);}
 const map=makeMap(),foot=new Navigation(map.obstacles),car=new RoadNavigation(map.obstacles,36),tank=new RoadNavigation(map.obstacles,48);
 test('vehicle speeds are 5x and 1x the foot officer speed, and waves do not repeat',()=>{
  assert.equal(CAR_SPEED,FOOT_SPEED*5);assert.equal(TANK_SPEED,FOOT_SPEED);

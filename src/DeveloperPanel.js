@@ -2,6 +2,7 @@
 export class DeveloperPanel {
   constructor(scene){
     this.scene=scene;this.open=false;
+    scene.pilotView=false;
     this.panel=document.getElementById('developer-panel');
     this.life=document.getElementById('dev-life');this.speed=document.getElementById('dev-speed');
     this.life.value=scene.player.vitals.maxHealth;this.speed.value=scene.player.speedMultiplier;
@@ -10,6 +11,8 @@ export class DeveloperPanel {
     document.getElementById('dev-close').onclick=()=>this.close();
     document.getElementById('dev-apply').onclick=()=>this.apply();
     document.getElementById('dev-default').onclick=()=>{this.life.value=1;this.speed.value=1;this.apply();};
+    document.getElementById('dev-view').textContent='그래픽 확대 보기';
+    document.getElementById('dev-view').onclick=()=>{scene.pilotView=!scene.pilotView;scene.fitCity();document.getElementById('dev-view').textContent=scene.pilotView?'도시 전체 보기':'그래픽 확대 보기';this.close();};
     this.key=event=>{
       if(event.code==='F2'||(this.open&&event.code==='Escape')){
         event.preventDefault();event.stopImmediatePropagation();

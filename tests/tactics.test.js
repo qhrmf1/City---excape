@@ -5,7 +5,7 @@ import { CityMap } from '../src/CityMap.js';
 import { PoliceAI, spawnPoint } from '../src/PoliceAI.js';
 import { PoliceTactics } from '../src/PoliceTactics.js';
 const chain=new Proxy({}, {get:()=>()=>chain});
-const scene={physics:{add:{staticGroup:()=>({add(){}})}},add:{graphics:()=>chain,rectangle:()=>({}),text:()=>chain}};
+const scene={textures:{exists:()=>true},physics:{add:{staticGroup:()=>({add(){}})}},add:{image:()=>chain,graphics:()=>chain,rectangle:()=>({}),text:()=>chain}};
 const nav=new Navigation(new CityMap(scene).obstacles);
 const anchor={x:855,y:608.5};
 const units=Array.from({length:12},(_,id)=>({id,position:spawnPoint(nav,anchor,[],id)}));

@@ -1,3 +1,4 @@
+import { makeActorTexture } from './TopViewArt.js';
 import Phaser from 'phaser';
 import { CityMap } from './CityMap.js';
 import { Player } from './Player.js';
@@ -15,6 +16,7 @@ import { DeveloperPanel } from './DeveloperPanel.js';
 export class GameScene extends Phaser.Scene {
   constructor(){super('city');}
   create(data={}){
+    this.pilotView=false;
     this.started=Boolean(data.autostart);this.paused=false;this.resultShown=false;this.lastHud=-1000;this.toastUntil=0;this.defeatReason='';
     this.audio=this.registry.get('cityAudio');
     if(!this.audio){
@@ -33,7 +35,7 @@ export class GameScene extends Phaser.Scene {
     this.police=new PoliceSquad(this,this.map,this.player,source=>this.takeDamage(source));
     this.items=new ItemSystem(this.robbery.facilities,this.police.nav);this.itemViews=new Map();
     this.robKey=this.input.keyboard.addKey('E');
-    this.shadow=this.add.ellipse(0,0,50,19,0x172e2b,.28).setDepth(9);
+    this.shadow=this.add.ellipse(0,0,48,43,0x172e2b,.28).setDepth(9);
     this.playerRing=this.add.graphics().setDepth(11);
     this.facilityMarkers=this.robbery.facilities.map(f=>{
       const ring=this.add.graphics().setDepth(4);
@@ -119,7 +121,9 @@ export class GameScene extends Phaser.Scene {
   }
   fitCity(){
     const v=cityView(this.scale.width,this.scale.height);
+    if(this.pilotView)v.zoom=Math.min(1.2,v.zoom*3);
     this.cameras.main.stopFollow().setViewport(0,0,v.width,v.height).setZoom(v.zoom).centerOn(WORLD.width/2,WORLD.height/2);
+    if(this.pilotView)this.cameras.main.startFollow(this.player.sprite,true,1,1);
     this.game.canvas.dataset.cityView=JSON.stringify({canvasWidth:this.scale.width,canvasHeight:this.scale.height,viewWidth:v.width,zoom:v.zoom,worldWidth:WORLD.width,worldHeight:WORLD.height});
     for(const marker of this.facilityMarkers||[])marker.label.setFontSize(Math.round(11/v.zoom)).setPadding(4/v.zoom,2/v.zoom);
   }
@@ -150,17 +154,9 @@ export class GameScene extends Phaser.Scene {
     }else this.toast(`경찰과 접촉! 체력 ${this.player.vitals.health}칸 · 1.5초 무적`);
   }
   makePlayerTexture(){
-    const g=this.make.graphics({x:0,y:0});
-    g.fillStyle(0x243039).fillRoundedRect(12,33,10,15,3).fillRoundedRect(27,33,10,15,3);
-    g.fillStyle(0xdbc68c).fillEllipse(34,29,22,25);
-    g.fillStyle(0xe3d9bb).fillRoundedRect(12,22,23,19,6);
-    g.fillStyle(0x35434a).fillRect(13,27,21,4).fillRect(13,35,21,4);
-    g.fillStyle(0xd7aa7c).fillCircle(24,16,11);
-    g.fillStyle(0x27313b).fillRoundedRect(12,5,24,10,5).fillRect(11,12,27,5);
-    g.fillStyle(0x26343b).fillRoundedRect(14,17,20,6,2);
-    g.fillStyle(0xf0e5c8).fillRect(18,19,3,2).fillRect(27,19,3,2);
-    g.generateTexture('thief',48,50);g.destroy();
+    makeActorTexture(this,'thief');
   }
+
   makeHelicopter(){
     const g=this.add.graphics();
     g.lineStyle(8,0x273f43).lineBetween(-45,-30,-45,50).lineBetween(45,-30,45,50);
@@ -220,7 +216,7 @@ export class GameScene extends Phaser.Scene {
     const active=this.started&&!this.paused&&!['won','lost'].includes(this.state.phase);
     const canMove=active&&this.state.phase!=='departing';
     this.player.update(dt,canMove);
-    const p=this.player.sprite;this.shadow.setPosition(p.x,p.y+20);
+    const p=this.player.sprite;this.shadow.setPosition(p.x+12,p.y+16);
     if(active){
       this.state.tick(dt);
       const earned=this.robbery.update(dt,p,this.robKey.isDown);
