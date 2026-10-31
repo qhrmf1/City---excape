@@ -1,5 +1,5 @@
 export const FOOT_SPEED=155;
-export const CAR_SPEED=FOOT_SPEED*5;
+export const CAR_SPEED=FOOT_SPEED*4;
 export const TANK_SPEED=FOOT_SPEED;
 export const BOARD_SECONDS=2;
 export const ALIGHT_SECONDS=2;

@@ -258,7 +258,7 @@ export class GameScene extends Phaser.Scene {
       }
     }
     this.wasExhausted=this.player.vitals.exhausted;this.lastEscapeAudio=this.escape.phase;
-    this.audio.update(dt,{active:audioActive,moving:canMove&&moved,running:this.player.running,robbing:canMove&&this.state.phase==='collect'&&this.robKey.isDown&&this.robbery.target?.remaining>0,threat,helicopter:['arriving','ready','departing'].includes(this.escape.phase),rotorLevel:.2+Math.max(0,1-Math.hypot(p.x-HELIPAD.x,p.y-HELIPAD.y)/1800)});
+    this.audio.update(dt,{vehicles:this.police.fleet.audioState(),active:audioActive,moving:canMove&&moved,running:this.player.running,robbing:canMove&&this.state.phase==='collect'&&this.robKey.isDown&&this.robbery.target?.remaining>0,threat,helicopter:['arriving','ready','departing'].includes(this.escape.phase),rotorLevel:.2+Math.max(0,1-Math.hypot(p.x-HELIPAD.x,p.y-HELIPAD.y)/1800)});
     this.lastAudioPos={x:p.x,y:p.y};
     if(['won','lost'].includes(this.state.phase)&&!this.resultShown){
       this.resultShown=true;

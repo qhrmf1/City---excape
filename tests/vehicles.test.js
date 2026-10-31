@@ -8,8 +8,8 @@ import { PlayerVitals } from '../src/PlayerVitals.js';
 import { spawnPoint } from '../src/PoliceAI.js';
 function makeMap(){const chain=new Proxy({}, {get:()=>()=>chain});const scene={textures:{exists:()=>true},physics:{add:{staticGroup:()=>({add(){}})}},add:{image:()=>chain,graphics:()=>chain,rectangle:()=>({destroy(){}}),text:()=>chain}};return new CityMap(scene);}
 const map=makeMap(),foot=new Navigation(map.obstacles),car=new RoadNavigation(map.obstacles,36),tank=new RoadNavigation(map.obstacles,48);
-test('vehicle speeds are 5x and 1x the foot officer speed, and waves do not repeat',()=>{
- assert.equal(CAR_SPEED,FOOT_SPEED*5);assert.equal(TANK_SPEED,FOOT_SPEED);
+test('vehicle speeds are 4x and 1x the foot officer speed, and waves do not repeat',()=>{
+ assert.equal(CAR_SPEED,FOOT_SPEED*4);assert.equal(TANK_SPEED,FOOT_SPEED);
  for(const g of [4,9,14,19,24,29])assert.deepEqual(reinforcement(g),reinforcement(g-1));
 });
 test('road navigation excludes alleys and parks even after every destructible object is removed',()=>{
@@ -20,7 +20,7 @@ test('road navigation excludes alleys and parks even after every destructible ob
 test('vehicle spawns are on accessible roads, separated from the player and one another',()=>{
  for(const nav of [car,tank]){const used=[];for(let i=0;i<3;i++){const p=spawnPoint(nav,{x:470,y:700},used,50+i);assert.ok(p);assert.ok(nav.valid(p));assert.ok(Math.hypot(p.x-470,p.y-700)>=800);assert.ok(nav.path(p,nav.project({x:470,y:700})).length);used.push(p);}}
 });
-test('car at 775px/s and tanks at 155px/s follow real roads without tunneling through corners',()=>{
+test('car at 620px/s and tanks at 155px/s follow real roads without tunneling through corners',()=>{
  for(const [nav,speed]of [[car,CAR_SPEED],[tank,TANK_SPEED]]){
   const p={...nav.project({x:125,y:700})},goal=nav.project({x:1925,y:1840}),follower=new RoadFollower(nav);let travel=0;
   for(let i=0;i<600;i++){const q=follower.update(.05,p,goal,speed);assert.ok(nav.valid(q));assert.ok(nav.clear(p,q));travel+=Math.hypot(q.x-p.x,q.y-p.y);Object.assign(p,q);}

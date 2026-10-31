@@ -36,12 +36,17 @@ class PatrolCar {
   setDriver(visible){this.driver.setVisible(visible);this.driverShadow.setVisible(visible);this.driver.body.enable=visible;if(!visible)this.driver.setVelocity(0);}
   resetNavigation(){this.follower=new RoadFollower(this.fleet.carNav);this.driverAI.nav=this.fleet.footNav;this.driverAI.route=[];this.driverAI.repath=0;}
   update(dt,player,report,active){
+    this.moving=false;
     this.driverShadow.setPosition(this.driver.x+12,this.driver.y+16);
     if(!active){this.driver.setVelocity(0);return;}
     const distance=Math.hypot(this.driver.x-player.x,this.driver.y-player.y);
     const before=this.cycle.state;
     this.cycle.update(dt,{close:Math.hypot(this.sprite.x-player.x,this.sprite.y-player.y)<200,far:distance>450,atCar:Math.hypot(this.driver.x-this.sprite.x,this.driver.y-this.sprite.y)<70});
     const state=this.cycle.state;
+    if(before!==state){
+      if(state==='boarding'||state==='alighting')this.fleet.cue('car-door',this.sprite);
+      if(state==='driving')this.fleet.cue('car-start',this.sprite);
+    }
     if(state==='foot'&&before==='alighting'){
       const p=this.fleet.footNav.project({x:this.sprite.x+76,y:this.sprite.y});
       this.driver.body.reset(p.x,p.y);this.setDriver(true);
@@ -52,6 +57,7 @@ class PatrolCar {
       const roadGoal=this.fleet.carNav.project(goal);
       if(!report&&Math.hypot(this.sprite.x-roadGoal.x,this.sprite.y-roadGoal.y)<35)this.patrol=(this.patrol+1)%PATROL_POINTS.length;
       const next=this.follower.update(dt,this.sprite,goal,CAR_SPEED),dx=next.x-this.sprite.x,dy=next.y-this.sprite.y;
+      this.moving=Math.hypot(dx,dy)>.01;
       if(Math.hypot(dx,dy)>.01)this.sprite.rotation=Math.atan2(dy,dx)+Math.PI/2;
       this.sprite.body.reset(next.x,next.y);
     }else if(state==='foot'||state==='returning'){
@@ -82,9 +88,13 @@ class PursuitTank {
   }
   resetNavigation(){this.follower=new RoadFollower(this.fleet.tankNav);}
   update(dt,player,report,active){
+    this.moving=false;
     if(!active)return;
     const visible=tankCanSee(this.sprite,player,this.fleet.map.obstacles);
+    const before=this.aim.phase;
     const shot=this.aim.update(dt,visible,player);
+    if(this.aim.phase==='aiming'&&before!=='aiming')this.fleet.cue('tank-aim',this.sprite);
+    if(before==='cooldown'&&this.aim.phase==='ready')this.fleet.cue('tank-reload',this.sprite);
     this.warning.clear();
     if(this.aim.phase==='aiming'){
       const target=this.aim.point;this.warning.lineStyle(5,0xff9974,.8).lineBetween(this.sprite.x,this.sprite.y,target.x,target.y).strokeCircle(target.x,target.y,28);
@@ -92,6 +102,7 @@ class PursuitTank {
       const goal=report?.position||PATROL_POINTS[this.patrol],projected=this.fleet.tankNav.project(goal);
       if(!report&&Math.hypot(this.sprite.x-projected.x,this.sprite.y-projected.y)<35)this.patrol=(this.patrol+1)%PATROL_POINTS.length;
       const next=this.follower.update(dt,this.sprite,goal,TANK_SPEED),dx=next.x-this.sprite.x,dy=next.y-this.sprite.y;
+      this.moving=Math.hypot(dx,dy)>.01;
       if(Math.hypot(dx,dy)>.01)this.sprite.rotation=Math.atan2(dy,dx)+Math.PI/2;
       this.sprite.body.reset(next.x,next.y);
     }
@@ -136,10 +147,21 @@ export class VehicleFleet {
     const g=this.scene.add.circle(x,y,40,0xffcb8b,.85).setDepth(25);
     this.scene.tweens.add({targets:g,scale:2,alpha:0,duration:300,onComplete:()=>g.destroy()});
   }
+  soundLevel(origin){return Math.max(0,1-Math.hypot(origin.x-this.player.sprite.x,origin.y-this.player.sprite.y)/1200)**2;}
+  cue(name,origin){this.scene.audio?.play(name,{level:this.soundLevel(origin)});}
+  audioState(){
+    const levels={carEngine:0,carSiren:0,tankEngine:0};
+    for(const car of this.cars)if(car.cycle.state==='driving'){
+      const level=this.soundLevel(car.sprite);levels.carSiren=Math.max(levels.carSiren,level);
+      if(car.moving)levels.carEngine=Math.max(levels.carEngine,level);
+    }
+    for(const tank of this.tanks)if(tank.moving)levels.tankEngine=Math.max(levels.tankEngine,this.soundLevel(tank.sprite));
+    return levels;
+  }
   fire(origin,target){
     const dx=target.x-origin.x,dy=target.y-origin.y,d=Math.hypot(dx,dy);if(!d)return;
     const view=this.scene.add.ellipse(origin.x,origin.y,22,11,0xffdca2).setRotation(Math.atan2(dy,dx)).setDepth(22);
-    this.shells.push({x:origin.x,y:origin.y,vx:dx/d*SHELL_SPEED,vy:dy/d*SHELL_SPEED,life:2,view});this.shots++;this.scene.audio?.play('cannon');
+    this.shells.push({x:origin.x,y:origin.y,vx:dx/d*SHELL_SPEED,vy:dy/d*SHELL_SPEED,life:2,view});this.shots++;this.cue('cannon',origin);
   }
   update(dt,report,active){
     const p=this.player.sprite.body.center;
