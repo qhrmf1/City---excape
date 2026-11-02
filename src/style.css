@@ -17,3 +17,5 @@
 @media(max-width:900px){.actions button{padding:7px 5px;font-size:8px}.audio-volume{font-size:8px}.audio-volume input{width:57px}.audio-volume span{width:25px}.footer-right{gap:9px}}
 @media(max-width:640px){.actions{display:grid;grid-template-columns:1fr 1fr;gap:4px}.actions #sound-toggle{grid-column:1/-1;padding:3px}.actions button{font-size:7px;padding:4px}.audio-volume{font-size:7px;gap:3px}.audio-volume input{width:45px}.audio-volume span{width:22px}.footer-right{gap:5px}footer>span:first-child{font-size:6px;max-width:65%}footer #movement{font-size:7px}}
 .stats #boost-status{color:#79dce6;font-size:8px;line-height:1.4;margin-top:3px}.stats #boost-status[hidden]{display:none}.stats #stamina.boosted::-webkit-progress-value{background:#79dce6}.item-key{color:#79dce6}
+
+.police-status{white-space:pre-line}.objective{max-height:260px}

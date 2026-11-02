@@ -101,6 +101,8 @@ export class GameAudio {
       case 'start':this.sequence([62,69,74],.075,{gain:.09,duration:.17});break;
       case 'gem':this.sequence([86,93],.065,{gain:.12,type:'sine',duration:.22});break;
       case 'pickup':this.sequence([74,81,86],.07,{gain:.1,type:'triangle',duration:.2});break;
+      case 'cannon':this.noise(.2,{gain:.12,filter:550,kind:'lowpass'});this.tone(110,.38,{gain:.11,end:38,type:'triangle'});break;
+      case 'terrain':this.noise(.13,{gain:.1,filter:950,kind:'lowpass'});break;
       case 'reinforcement':this.tone(550,.24,{gain:.07,end:830,type:'triangle'});this.tone(830,.26,{at:now+.24,gain:.07,end:550,type:'triangle'});break;
       case 'damage':this.noise(.16,{gain:.15,filter:450,kind:'lowpass'});this.tone(180,.24,{gain:.13,end:55,type:'sawtooth',filter:900});break;
       case 'tired':this.tone(220,.2,{gain:.06,end:120,type:'triangle'});break;

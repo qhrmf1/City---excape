@@ -1,0 +1,176 @@
+import { Navigation } from './Navigation.js';
+import { PoliceAI, PATROL_POINTS, spawnPoint } from './PoliceAI.js';
+import { RoadNavigation, RoadFollower, CarCycle, TankAim, firstShellHit, tankCanSee } from './VehicleAI.js';
+import { FOOT_SPEED, CAR_SPEED, TANK_SPEED, SHELL_SPEED, reinforcement } from './Reinforcements.js';
+
+const LABELS={boarding:'승차 중',driving:'고속 추격',alighting:'하차 중',foot:'도보 추격',returning:'차량 복귀'};
+const point=p=>({x:p.x,y:p.y});
+function textures(scene){
+  if(scene.textures.exists('patrol-car'))return;
+  let g=scene.make.graphics({x:0,y:0});
+  g.fillStyle(0x142b37).fillRoundedRect(4,15,76,92,9);
+  g.fillStyle(0xc9e1df).fillRoundedRect(12,4,60,112,13);
+  g.fillStyle(0x1d5b96).fillRect(12,39,60,50);
+  g.fillStyle(0x77aebc).fillRoundedRect(18,25,48,29,5).fillRoundedRect(18,82,48,17,4);
+  g.fillStyle(0xf9e7a5).fillRect(16,8,12,6).fillRect(56,8,12,6);
+  g.fillStyle(0xf57972).fillRect(20,59,22,8);g.fillStyle(0x72c8ff).fillRect(42,59,22,8);
+  g.generateTexture('patrol-car',84,120);g.destroy();
+  g=scene.make.graphics({x:0,y:0});
+  g.fillStyle(0x253332).fillRoundedRect(4,12,27,112,7).fillRoundedRect(79,12,27,112,7);
+  g.lineStyle(3,0x53645a);for(let y=17;y<122;y+=12)g.lineBetween(6,y,29,y).lineBetween(81,y,104,y);
+  g.fillStyle(0x879366).fillRoundedRect(25,9,60,113,8);
+  g.fillStyle(0xa2ac78).fillRoundedRect(33,33,44,60,8);
+  g.fillStyle(0x505f46).fillCircle(55,69,12);
+  g.fillStyle(0xc9c598).fillRect(34,102,42,7);
+  g.generateTexture('pursuit-tank',110,134);g.destroy();
+  g=scene.make.graphics({x:0,y:0});
+  g.fillStyle(0x214b70).fillRoundedRect(8,20,32,28,5);g.fillStyle(0xe4ba90).fillCircle(24,15,11);
+  g.fillStyle(0x246bab).fillRoundedRect(10,3,28,12,4);g.fillStyle(0xffe392).fillCircle(24,8,3);
+  g.generateTexture('vehicle-officer',48,50);g.destroy();
+}
+function chassis(scene,texture,p,scale,size){
+  const sprite=scene.physics.add.sprite(p.x,p.y,texture).setScale(scale).setDepth(13).setImmovable(true);
+  const w=sprite.width,h=sprite.height,s=size/scale;
+  sprite.body.setSize(s,s).setOffset((w-s)/2,(h-s)/2);sprite.body.moves=false;
+  return sprite;
+}
+
+class PatrolCar {
+  constructor(fleet,p,id){
+    this.fleet=fleet;this.id=id;this.cycle=new CarCycle();this.follower=new RoadFollower(fleet.carNav);
+    const scene=fleet.scene;
+    this.sprite=chassis(scene,'patrol-car',p,1.3,64);
+    this.driver=scene.physics.add.sprite(p.x,p.y,'vehicle-officer').setScale(1.8).setOrigin(.5,.84).setDepth(14);
+    const s=22/1.8;this.driver.body.setSize(s,s).setOffset(24-s/2,42-s/2);this.driver.setCollideWorldBounds(true);
+    this.driverAI=new PoliceAI(fleet.footNav,100+id);
+    this.label=scene.add.text(p.x,p.y+80,'승차 중',{fontFamily:'Arial',fontStyle:'bold',color:'#8ddaf5',backgroundColor:'#19353c'}).setOrigin(.5,0).setDepth(15);
+    fleet.driverGroup.add(this.driver);fleet.vehicleGroup.add(this.sprite);this.setDriver(false);
+    this.patrol=id%PATROL_POINTS.length;
+  }
+  setDriver(visible){this.driver.setVisible(visible);this.driver.body.enable=visible;if(!visible)this.driver.setVelocity(0);}
+  resetNavigation(){this.follower=new RoadFollower(this.fleet.carNav);this.driverAI.nav=this.fleet.footNav;this.driverAI.route=[];this.driverAI.repath=0;}
+  update(dt,player,report,active){
+    if(!active){this.driver.setVelocity(0);return;}
+    const distance=Math.hypot(this.driver.x-player.x,this.driver.y-player.y);
+    const before=this.cycle.state;
+    this.cycle.update(dt,{close:Math.hypot(this.sprite.x-player.x,this.sprite.y-player.y)<200,far:distance>450,atCar:Math.hypot(this.driver.x-this.sprite.x,this.driver.y-this.sprite.y)<70});
+    const state=this.cycle.state;
+    if(state==='foot'&&before==='alighting'){
+      const p=this.fleet.footNav.project({x:this.sprite.x+76,y:this.sprite.y});
+      this.driver.body.reset(p.x,p.y);this.setDriver(true);
+    }
+    if(state==='boarding'&&before==='returning')this.setDriver(false);
+    if(state==='driving'){
+      let goal=report?.position||PATROL_POINTS[this.patrol];
+      const roadGoal=this.fleet.carNav.project(goal);
+      if(!report&&Math.hypot(this.sprite.x-roadGoal.x,this.sprite.y-roadGoal.y)<35)this.patrol=(this.patrol+1)%PATROL_POINTS.length;
+      const next=this.follower.update(dt,this.sprite,goal,CAR_SPEED),dx=next.x-this.sprite.x,dy=next.y-this.sprite.y;
+      if(Math.hypot(dx,dy)>.01)this.sprite.rotation=Math.atan2(dy,dx)+Math.PI/2;
+      this.sprite.body.reset(next.x,next.y);
+    }else if(state==='foot'||state==='returning'){
+      const target=state==='returning'?this.sprite:report?.position;
+      let dir={x:0,y:0};
+      if(!this.fleet.footNav.valid(this.driver)){
+        const q=this.fleet.footNav.project(this.driver),d=Math.hypot(q.x-this.driver.x,q.y-this.driver.y);if(d)dir={x:(q.x-this.driver.x)/d,y:(q.y-this.driver.y)/d};
+      }else if(state==='returning')dir=this.driverAI.follow(dt,this.driver,target);
+      else if(target)dir=this.driverAI.update(dt,this.driver,player,{phase:'contain',role:'pressure',slot:'driver',goal:target});
+      else dir=this.driverAI.update(dt,this.driver,player);
+      this.driver.setVelocity(dir.x*FOOT_SPEED,dir.y*FOOT_SPEED);
+      if(dir.x)this.driver.setFlipX(dir.x<0);
+    }else this.driver.setVelocity(0);
+    this.label.setPosition(this.sprite.x,this.sprite.y+82).setFontSize(Math.round(8/this.fleet.scene.cameras.main.zoom)).setText(LABELS[state]+(this.cycle.remaining>0?` ${this.cycle.remaining.toFixed(1)}초`:''));
+    this.sprite.setTint(state==='driving'&&Math.floor(this.fleet.elapsed*8)%2?0xb6e3ff:0xffffff);
+  }
+  snapshot(){return {type:'car',id:this.id,...point(this.sprite),state:this.cycle.state,remaining:this.cycle.remaining,speed:CAR_SPEED,driver:{...point(this.driver),active:this.driver.body.enable}};}
+}
+
+class PursuitTank {
+  constructor(fleet,p,id){
+    this.fleet=fleet;this.id=id;this.follower=new RoadFollower(fleet.tankNav);this.aim=new TankAim();this.patrol=(id+2)%PATROL_POINTS.length;
+    this.sprite=chassis(fleet.scene,'pursuit-tank',p,1.4,88);fleet.vehicleGroup.add(this.sprite);
+    this.barrel=fleet.scene.add.rectangle(p.x,p.y,13,82,0xb9c393).setOrigin(.5,1).setDepth(15);
+    this.warning=fleet.scene.add.graphics().setDepth(16);
+    this.label=fleet.scene.add.text(p.x,p.y+95,'탱크',{fontFamily:'Arial',fontStyle:'bold',color:'#f5c488',backgroundColor:'#3a3027'}).setOrigin(.5,0).setDepth(15);
+  }
+  resetNavigation(){this.follower=new RoadFollower(this.fleet.tankNav);}
+  update(dt,player,report,active){
+    if(!active)return;
+    const visible=tankCanSee(this.sprite,player,this.fleet.map.obstacles);
+    const shot=this.aim.update(dt,visible,player);
+    this.warning.clear();
+    if(this.aim.phase==='aiming'){
+      const target=this.aim.point;this.warning.lineStyle(5,0xff9974,.8).lineBetween(this.sprite.x,this.sprite.y,target.x,target.y).strokeCircle(target.x,target.y,28);
+    }else if(!visible||Math.hypot(this.sprite.x-player.x,this.sprite.y-player.y)>400){
+      const goal=report?.position||PATROL_POINTS[this.patrol],projected=this.fleet.tankNav.project(goal);
+      if(!report&&Math.hypot(this.sprite.x-projected.x,this.sprite.y-projected.y)<35)this.patrol=(this.patrol+1)%PATROL_POINTS.length;
+      const next=this.follower.update(dt,this.sprite,goal,TANK_SPEED),dx=next.x-this.sprite.x,dy=next.y-this.sprite.y;
+      if(Math.hypot(dx,dy)>.01)this.sprite.rotation=Math.atan2(dy,dx)+Math.PI/2;
+      this.sprite.body.reset(next.x,next.y);
+    }
+    const target=this.aim.phase==='aiming'?this.aim.point:visible?player:report?.position;
+    this.barrel.setPosition(this.sprite.x,this.sprite.y);
+    this.barrel.rotation=target?Math.atan2(target.y-this.sprite.y,target.x-this.sprite.x)+Math.PI/2:this.sprite.rotation;
+    if(shot)this.fleet.fire(this.sprite,shot);
+    this.label.setPosition(this.sprite.x,this.sprite.y+94).setFontSize(Math.round(8/this.fleet.scene.cameras.main.zoom)).setText(this.aim.phase==='aiming'?`발포 ${this.aim.remaining.toFixed(1)}초`:this.aim.phase==='cooldown'?'탱크 · 재장전':'탱크');
+  }
+  snapshot(){return {type:'tank',id:this.id,...point(this.sprite),state:this.aim.phase,remaining:this.aim.remaining,speed:TANK_SPEED};}
+}
+
+export class VehicleFleet {
+  constructor(scene,map,player,onHit,footNav){
+    Object.assign(this,{scene,map,player,onHit});this.cars=[];this.tanks=[];this.shells=[];this.elapsed=0;this.destroyed=0;this.shots=0;this.mapRevision=map.revision;
+    this.footNav=footNav||new Navigation(map.obstacles);this.carNav=new RoadNavigation(map.obstacles,36);this.tankNav=new RoadNavigation(map.obstacles,48);
+    textures(scene);this.vehicleGroup=scene.physics.add.group();this.driverGroup=scene.physics.add.group();
+    scene.physics.add.collider(this.driverGroup,map.solids);scene.physics.add.collider(this.driverGroup,this.vehicleGroup);
+    scene.physics.add.collider(player.sprite,this.vehicleGroup,(_p,v)=>{if(v.getData('tank'))onHit('tank-contact');});
+    scene.physics.add.overlap(player.sprite,this.driverGroup,()=>onHit('police'));
+  }
+  rebuild(footNav){
+    this.footNav=footNav||new Navigation(this.map.obstacles);this.carNav=new RoadNavigation(this.map.obstacles,36);this.tankNav=new RoadNavigation(this.map.obstacles,48);this.mapRevision=this.map.revision;
+    for(const v of [...this.cars,...this.tanks])v.resetNavigation();
+  }
+  addCar(p){const car=new PatrolCar(this,this.carNav.project(p),this.cars.length);this.cars.push(car);return car;}
+  addTank(p){const tank=new PursuitTank(this,this.tankNav.project(p),this.tanks.length);tank.sprite.setData('tank',true);this.tanks.push(tank);return tank;}
+  sync(gems,others=[]){
+    const desired=reinforcement(gems),before=this.cars.length+this.tanks.length;
+    const spawn=nav=>spawnPoint(nav,this.player.sprite.body.center,[...others,...this.cars.map(v=>v.sprite),...this.tanks.map(v=>v.sprite)],50+this.cars.length+this.tanks.length);
+    while(this.cars.length<desired.cars){const p=spawn(this.carNav);if(!p)break;this.addCar(p);}
+    while(this.tanks.length<desired.tanks){const p=spawn(this.tankNav);if(!p)break;this.addTank(p);}
+    return this.cars.length+this.tanks.length-before;
+  }
+  sightings(player){
+    const goal=this.footNav.project(player),result=[];
+    for(const v of this.cars){const p=v.driver.body.enable?v.driver:v.sprite;if(Math.hypot(p.x-player.x,p.y-player.y)<700&&this.footNav.clear(p,goal))result.push({id:100+v.id,position:point(player)});}
+    for(const v of this.tanks)if(tankCanSee(v.sprite,player,this.map.obstacles))result.push({id:200+v.id,position:point(player)});
+    return result;
+  }
+  burst(x,y){
+    const g=this.scene.add.circle(x,y,40,0xffcb8b,.85).setDepth(25);
+    this.scene.tweens.add({targets:g,scale:2,alpha:0,duration:300,onComplete:()=>g.destroy()});
+  }
+  fire(origin,target){
+    const dx=target.x-origin.x,dy=target.y-origin.y,d=Math.hypot(dx,dy);if(!d)return;
+    const view=this.scene.add.ellipse(origin.x,origin.y,22,11,0xffdca2).setRotation(Math.atan2(dy,dx)).setDepth(22);
+    this.shells.push({x:origin.x,y:origin.y,vx:dx/d*SHELL_SPEED,vy:dy/d*SHELL_SPEED,life:2,view});this.shots++;this.scene.audio?.play('cannon');
+  }
+  update(dt,report,active){
+    const p=this.player.sprite.body.center;
+    if(active)this.elapsed+=dt;
+    for(const car of this.cars)car.update(dt,p,report,active);
+    for(const tank of this.tanks)tank.update(dt,p,report,active);
+    if(!active)return;
+    for(const shell of [...this.shells]){
+      const step=Math.min(dt,shell.life),next={x:shell.x+shell.vx*step,y:shell.y+shell.vy*step};
+      const hit=firstShellHit(shell,next,this.map.obstacles,p);shell.life-=step;
+      if(hit){
+        this.burst(hit.x,hit.y);
+        if(hit.kind==='player')this.onHit('shell');
+        else if(this.map.destroyObstacle(hit.obstacle.id)){this.destroyed++;this.scene.audio?.play('terrain');}
+      }
+      if(hit||shell.life<=0){shell.view.destroy();this.shells.splice(this.shells.indexOf(shell),1);}
+      else{shell.x=next.x;shell.y=next.y;shell.view.setPosition(next.x,next.y);}
+    }
+  }
+  stop(){for(const v of this.cars)v.driver.setVelocity(0);}
+  snapshot(){return {cars:this.cars.map(v=>v.snapshot()),tanks:this.tanks.map(v=>v.snapshot()),shells:this.shells.map(s=>({x:s.x,y:s.y})),destroyed:this.destroyed,shots:this.shots};}
+}
