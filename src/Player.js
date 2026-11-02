@@ -26,6 +26,7 @@ export class Player {
     if(x)this.facing=x;
     faceTravel(this.sprite,x,y);
     this.phase+=dt*(this.running?21:13);
+    this.sprite.setTexture(this.moving?'thief-step-'+(Math.floor(this.phase)%2):'thief');
     // Per-frame body animation; physics body retains a constant footprint.
     // Rotation follows travel; Arcade collision remains axis-aligned.
   }

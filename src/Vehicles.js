@@ -1,3 +1,4 @@
+import { vehicleTexture } from './CityArt.js';
 import { makeActorTexture, faceTravel } from './TopViewArt.js';
 import { Navigation } from './Navigation.js';
 import { PoliceAI, PATROL_POINTS, spawnPoint } from './PoliceAI.js';
@@ -7,23 +8,8 @@ import { FOOT_SPEED, CAR_SPEED, TANK_SPEED, SHELL_SPEED, reinforcement } from '.
 const LABELS={boarding:'승차 중',driving:'고속 추격',alighting:'하차 중',foot:'도보 추격',returning:'차량 복귀'};
 const point=p=>({x:p.x,y:p.y});
 function textures(scene){
-  if(scene.textures.exists('patrol-car'))return;
-  let g=scene.make.graphics({x:0,y:0});
-  g.fillStyle(0x142b37).fillRoundedRect(4,15,76,92,9);
-  g.fillStyle(0xc9e1df).fillRoundedRect(12,4,60,112,13);
-  g.fillStyle(0x1d5b96).fillRect(12,39,60,50);
-  g.fillStyle(0x77aebc).fillRoundedRect(18,25,48,29,5).fillRoundedRect(18,82,48,17,4);
-  g.fillStyle(0xf9e7a5).fillRect(16,8,12,6).fillRect(56,8,12,6);
-  g.fillStyle(0xf57972).fillRect(20,59,22,8);g.fillStyle(0x72c8ff).fillRect(42,59,22,8);
-  g.generateTexture('patrol-car',84,120);g.destroy();
-  g=scene.make.graphics({x:0,y:0});
-  g.fillStyle(0x253332).fillRoundedRect(4,12,27,112,7).fillRoundedRect(79,12,27,112,7);
-  g.lineStyle(3,0x53645a);for(let y=17;y<122;y+=12)g.lineBetween(6,y,29,y).lineBetween(81,y,104,y);
-  g.fillStyle(0x879366).fillRoundedRect(25,9,60,113,8);
-  g.fillStyle(0xa2ac78).fillRoundedRect(33,33,44,60,8);
-  g.fillStyle(0x505f46).fillCircle(55,69,12);
-  g.fillStyle(0xc9c598).fillRect(34,102,42,7);
-  g.generateTexture('pursuit-tank',110,134);g.destroy();
+  vehicleTexture(scene,'patrol-car');
+  vehicleTexture(scene,'pursuit-tank',110,134,'#8a9369',true);
   makeActorTexture(scene,'vehicle-officer',true);
 }
 function chassis(scene,texture,p,scale,size){
@@ -77,6 +63,7 @@ class PatrolCar {
       else if(target)dir=this.driverAI.update(dt,this.driver,player,{phase:'contain',role:'pressure',slot:'driver',goal:target});
       else dir=this.driverAI.update(dt,this.driver,player);
       this.driver.setVelocity(dir.x*FOOT_SPEED,dir.y*FOOT_SPEED);
+      this.driver.setTexture(Math.hypot(dir.x,dir.y)>.1?'vehicle-officer-step-'+(Math.floor(this.fleet.elapsed*13)%2):'vehicle-officer');
       faceTravel(this.driver,dir.x,dir.y);
     }else this.driver.setVelocity(0);
     this.label.setPosition(this.sprite.x,this.sprite.y+82).setFontSize(Math.round(8/this.fleet.scene.cameras.main.zoom)).setText(LABELS[state]+(this.cycle.remaining>0?` ${this.cycle.remaining.toFixed(1)}초`:''));

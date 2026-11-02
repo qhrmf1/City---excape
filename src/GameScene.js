@@ -161,10 +161,10 @@ export class GameScene extends Phaser.Scene {
     const g=this.add.graphics();
     g.lineStyle(8,0x273f43).lineBetween(-45,-30,-45,50).lineBetween(45,-30,45,50);
     g.fillStyle(0xa8c0b8).fillRect(-9,40,18,90).fillRoundedRect(-36,115,72,13,5);
-    g.fillStyle(0xdde3ba).fillEllipse(0,0,80,130);
-    g.fillStyle(0x4b858b).fillRoundedRect(-30,-45,60,37,12);
+    g.fillStyle(0xe5e9d8).fillEllipse(0,0,80,130);
+    g.fillStyle(0x46788a).fillRoundedRect(-30,-45,60,37,12);
     g.lineStyle(4,0x8da9a5).lineBetween(0,-43,0,-10);
-    g.fillStyle(0x7d9b80).fillRoundedRect(-24,15,48,35,6);
+    g.fillStyle(0x819b8a).fillRoundedRect(-24,15,48,35,6);
     this.rotor=this.add.rectangle(0,0,250,9,0x263a40).setAlpha(.88);
     const hub=this.add.circle(0,0,10,0xe5edcc);
     this.helicopter=this.add.container(HELIPAD.x,HELIPAD.y,[g,this.rotor,hub]).setDepth(30).setVisible(false);

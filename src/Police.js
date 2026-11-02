@@ -38,6 +38,8 @@ export class Police {
       if(len){const amount=Math.max(Math.hypot(dir.x,dir.y),Math.min(.3,Math.hypot(sx,sy)));const mixed={x:x/len*amount,y:y/len*amount};if(this.nav.clear(p,{x:p.x+mixed.x*speed*dt*2,y:p.y+mixed.y*speed*dt*2}))dir=mixed;}
     }
     p.setVelocity(dir.x*speed,dir.y*speed);
+    this.phase+=dt*13;
+    p.setTexture(Math.hypot(dir.x,dir.y)>.1?'police-step-'+(Math.floor(this.phase)%2):'police');
     faceTravel(p,dir.x,dir.y);
     const style=ROLE_STYLE[this.ai.role||'patrol'];
     this.mark.setPosition(p.x,p.y).setStrokeStyle(3,style.color,.9);
