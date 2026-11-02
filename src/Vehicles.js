@@ -1,3 +1,4 @@
+import { makeActorTexture, faceTravel } from './TopViewArt.js';
 import { Navigation } from './Navigation.js';
 import { PoliceAI, PATROL_POINTS, spawnPoint } from './PoliceAI.js';
 import { RoadNavigation, RoadFollower, CarCycle, TankAim, firstShellHit, tankCanSee } from './VehicleAI.js';
@@ -23,10 +24,7 @@ function textures(scene){
   g.fillStyle(0x505f46).fillCircle(55,69,12);
   g.fillStyle(0xc9c598).fillRect(34,102,42,7);
   g.generateTexture('pursuit-tank',110,134);g.destroy();
-  g=scene.make.graphics({x:0,y:0});
-  g.fillStyle(0x214b70).fillRoundedRect(8,20,32,28,5);g.fillStyle(0xe4ba90).fillCircle(24,15,11);
-  g.fillStyle(0x246bab).fillRoundedRect(10,3,28,12,4);g.fillStyle(0xffe392).fillCircle(24,8,3);
-  g.generateTexture('vehicle-officer',48,50);g.destroy();
+  makeActorTexture(scene,'vehicle-officer',true);
 }
 function chassis(scene,texture,p,scale,size){
   const sprite=scene.physics.add.sprite(p.x,p.y,texture).setScale(scale).setDepth(13).setImmovable(true);
@@ -40,16 +38,19 @@ class PatrolCar {
     this.fleet=fleet;this.id=id;this.cycle=new CarCycle();this.follower=new RoadFollower(fleet.carNav);
     const scene=fleet.scene;
     this.sprite=chassis(scene,'patrol-car',p,1.3,64);
-    this.driver=scene.physics.add.sprite(p.x,p.y,'vehicle-officer').setScale(1.8).setOrigin(.5,.84).setDepth(14);
-    const s=22/1.8;this.driver.body.setSize(s,s).setOffset(24-s/2,42-s/2);this.driver.setCollideWorldBounds(true);
+    this.driver=scene.physics.add.sprite(p.x,p.y,'vehicle-officer').setScale(1.4).setOrigin(.5).setDepth(14);
+    this.driverShadow=scene.add.ellipse(p.x+12,p.y+16,45,40,0x172e2b,.28).setDepth(13);
+    this.driver.once('destroy',()=>this.driverShadow.destroy());
+    const s=22/1.4;this.driver.body.setSize(s,s).setOffset(32-s/2,32-s/2);this.driver.setCollideWorldBounds(true);
     this.driverAI=new PoliceAI(fleet.footNav,100+id);
     this.label=scene.add.text(p.x,p.y+80,'승차 중',{fontFamily:'Arial',fontStyle:'bold',color:'#8ddaf5',backgroundColor:'#19353c'}).setOrigin(.5,0).setDepth(15);
     fleet.driverGroup.add(this.driver);fleet.vehicleGroup.add(this.sprite);this.setDriver(false);
     this.patrol=id%PATROL_POINTS.length;
   }
-  setDriver(visible){this.driver.setVisible(visible);this.driver.body.enable=visible;if(!visible)this.driver.setVelocity(0);}
+  setDriver(visible){this.driver.setVisible(visible);this.driverShadow.setVisible(visible);this.driver.body.enable=visible;if(!visible)this.driver.setVelocity(0);}
   resetNavigation(){this.follower=new RoadFollower(this.fleet.carNav);this.driverAI.nav=this.fleet.footNav;this.driverAI.route=[];this.driverAI.repath=0;}
   update(dt,player,report,active){
+    this.driverShadow.setPosition(this.driver.x+12,this.driver.y+16);
     if(!active){this.driver.setVelocity(0);return;}
     const distance=Math.hypot(this.driver.x-player.x,this.driver.y-player.y);
     const before=this.cycle.state;
@@ -76,7 +77,7 @@ class PatrolCar {
       else if(target)dir=this.driverAI.update(dt,this.driver,player,{phase:'contain',role:'pressure',slot:'driver',goal:target});
       else dir=this.driverAI.update(dt,this.driver,player);
       this.driver.setVelocity(dir.x*FOOT_SPEED,dir.y*FOOT_SPEED);
-      if(dir.x)this.driver.setFlipX(dir.x<0);
+      faceTravel(this.driver,dir.x,dir.y);
     }else this.driver.setVelocity(0);
     this.label.setPosition(this.sprite.x,this.sprite.y+82).setFontSize(Math.round(8/this.fleet.scene.cameras.main.zoom)).setText(LABELS[state]+(this.cycle.remaining>0?` ${this.cycle.remaining.toFixed(1)}초`:''));
     this.sprite.setTint(state==='driving'&&Math.floor(this.fleet.elapsed*8)%2?0xb6e3ff:0xffffff);

@@ -11,7 +11,7 @@ import { BUILDINGS } from '../src/worldData.js';
 // navigation tests tied to every actual static collision footprint.
 function obstacles(){
   const chain=new Proxy({}, {get:()=>()=>chain});
-  const scene={physics:{add:{staticGroup:()=>({add(){}})}},add:{graphics:()=>chain,rectangle:()=>({}),text:()=>chain}};
+  const scene={textures:{exists:()=>true},physics:{add:{staticGroup:()=>({add(){}})}},add:{image:()=>chain,graphics:()=>chain,rectangle:()=>({}),text:()=>chain}};
   return new CityMap(scene).obstacles;
 }
 const nav=new Navigation(obstacles());

@@ -1,3 +1,4 @@
+import { SUN, isPilotBuilding, roofTexture } from './TopViewArt.js';
 import { WORLD, BUILDINGS, HELIPAD } from './worldData.js';
 export class CityMap {
   constructor(scene) {
@@ -63,6 +64,15 @@ export class CityMap {
     return this.scene.add.text(x,y,text,{fontFamily:'Arial, sans-serif',fontSize:size,color:'#'+color.toString(16).padStart(6,'0'),fontStyle:'bold'}).setOrigin(.5).setDepth(3);
   }
   building(b) {
+    if(isPilotBuilding(b)){
+      const shadow=this.scene.add.graphics();
+      shadow.fillStyle(0x14251e,.18).fillRect(b.x+SUN.x+5,b.y+SUN.y+5,b.w,b.h+15);
+      shadow.fillStyle(0x14251e,.24).fillRect(b.x+SUN.x,b.y+SUN.y,b.w,b.h+15);
+      this.scene.add.image(b.x,b.y,roofTexture(this.scene,b)).setOrigin(0);
+      this.label(b.x+b.w/2,b.y+b.h+36,b.name,14,0xf2eddb);
+      this.solid(b.x,b.y,b.w,b.h+15,{kind:'building'});
+      return;
+    }
     const g=this.scene.add.graphics();
     g.fillStyle(0x233b36,.25).fillRoundedRect(b.x+12,b.y+15,b.w+5,b.h+12,7);
     g.fillStyle(0x435d59).fillRoundedRect(b.x,b.y,b.w,b.h+14,6);
