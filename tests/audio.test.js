@@ -33,6 +33,30 @@ class Context {
 }
 const memory=()=>{const data=new Map();return {getItem:key=>data.get(key),setItem:(key,value)=>data.set(key,value)};};
 
+test('vehicle loops require active nearby vehicles, remain bounded and stop on mute and pause',async()=>{
+  const a=new GameAudio({Context,storage:null});await a.unlock();
+  const vehicles={carEngine:.8,carSiren:.7,tankEngine:.6};
+  a.update(.016,{active:true,vehicles});
+  for(const name of ['car-engine','car-siren','tank-engine'])assert.equal(a.events[name],1);
+  const car=a.events['car-engine'];
+  a.context.advance(.2);a.update(.2,{active:true,vehicles:{}});assert.equal(a.events['car-engine'],car);
+  for(let i=0;i<1000;i++){a.context.advance(.016);a.update(.016,{active:true,vehicles});assert.ok(a.voices.size<=64);}
+  const before={...a.events};a.update(.016,{active:false,vehicles});assert.equal(a.voices.size,0);
+  a.context.advance(300);a.update(.1,{active:false,vehicles});assert.deepEqual(a.events,before);
+  a.toggle();a.update(.1,{active:true,vehicles});assert.equal(a.voices.size,0);assert.deepEqual(a.events,before);
+  a.reset();assert.equal(a.carWait,0);assert.equal(a.carSirenWait,0);assert.equal(a.trackWait,0);a.destroy();
+});
+test('vehicle cues honor distance level, locked audio, mute and scene shutdown',async()=>{
+  const a=new GameAudio({Context,storage:null}),cues=['car-door','car-start','tank-aim','tank-reload','cannon'];
+  for(const cue of cues)a.play(cue);assert.deepEqual(a.events,{});
+  await a.unlock();a.setActive(true);
+  for(const cue of cues){a.play(cue,{level:0});assert.equal(a.events[cue],undefined);a.play(cue,{level:.4});assert.equal(a.events[cue],1);}
+  a.setVolume(0);assert.equal(a.voices.size,0);
+  for(const cue of cues)a.play(cue);assert.equal(a.events.cannon,1);
+  a.toggle();a.setActive(false);for(const cue of cues)a.play(cue);assert.equal(a.voices.size,0);
+  a.destroy();
+});
+
 test('audio is created only after user unlock and reuses one context across restarts',async()=>{
   const before=Context.created,a=new GameAudio({Context,storage:null});
   assert.equal(Context.created,before);assert.equal(a.context,null);

@@ -12,7 +12,7 @@ document.querySelector('#pause').onclick=()=>{active=false;audio.setActive(false
 document.querySelector('#mute').onclick=()=>audio.toggle();
 document.querySelector('#reset').onclick=async()=>{audio.reset();await audio.unlock();active=true;audio.setActive(true);audio.play('start');};
 document.querySelector('#volume').oninput=event=>audio.setVolume(Number(event.target.value)/100);
-for(const cue of ['gem','reinforcement','damage','tired','helicopter','boarding','win','lose']){
+for(const cue of ['car-engine','car-siren','car-door','car-start','tank-engine','tank-aim','tank-reload','cannon','terrain','gem','reinforcement','damage','tired','helicopter','boarding','win','lose']){
  const b=document.createElement('button');b.textContent=cue;b.onclick=async()=>{await audio.unlock();if(cue==='win'||cue==='lose'){active=false;audio.finish(cue==='win');}else audio.play(cue,{force:true});};document.querySelector('#cues').append(b);
 }
 function tick(now){audio.update(Math.min(.1,(now-last)/1000),{active});last=now;document.querySelector('#metrics').textContent=JSON.stringify(audio.metrics(),null,2);requestAnimationFrame(tick);}requestAnimationFrame(tick);
