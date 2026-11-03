@@ -1,4 +1,4 @@
-import { PATROL_POINTS } from './PoliceAI.js';
+import { PATROL_POINTS, SEARCH_SECONDS } from './PoliceAI.js';
 import { TACTICAL_GATES } from './worldData.js';
 
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -6,8 +6,8 @@ const copy=p=>({x:p.x,y:p.y});
 const unit=(x,y)=>{const d=Math.hypot(x,y);return d?{x:x/d,y:y/d}:{x:1,y:0};};
 export const ROLE_STYLE={
   patrol:{label:'순찰',color:0x89c9ec},respond:{label:'출동',color:0x8adcf1},
-  pressure:{label:'추격',color:0xf28b7c},intercept:{label:'선점',color:0xf3c46d},
-  flank:{label:'측면',color:0xd4a1f1},block:{label:'차단',color:0xf3c46d},
+  pressure:{label:'추격',color:0xf28b7c},intercept:{label:'요격',color:0xf3c46d},
+  block:{label:'차단',color:0xbf9ee9},
   search:{label:'수색',color:0x91c8cc}
 };
 
@@ -17,7 +17,7 @@ export class PoliceTactics {
   constructor(nav){
     this.nav=nav;this.time=0;this.phase='patrol';this.plans=new Map();this.planIn=0;
     this.report=null;this.lastSighting=null;this.velocity={x:0,y:0};this.heading={x:1,y:0};
-    this.incident=null;this.witnesses=0;this.trap=null;this.patrolIndices=new Map();this.generation=0;
+    this.incident=null;this.witnesses=0;this.trap=null;this.patrolIndices=new Map();this.generation=0;this.refugeId=null;
     this.gates=TACTICAL_GATES.filter(p=>nav.valid(p));
   }
   alarm(position){
@@ -43,11 +43,21 @@ export class PoliceTactics {
     this.lastSighting={position:copy(point),time:this.time};
     this.report={position:copy(point),time:this.time,source:'sighting'};
   }
-  update(dt,units,sightings=[]){
-    this.time+=dt;this.observe(sightings);
+  update(dt,units,sightings=[],refuge=null){
+    this.time+=dt;
+    if(refuge&&this.refugeId!==refuge.id){
+      this.report={position:copy(refuge.entrance),time:this.time-2.4,source:'refuge'};
+      this.incident=null;
+      this.lastSighting=null;
+      this.velocity={x:0,y:0};
+      this.planIn=0;
+    }
+    this.refugeId=refuge?.id??null;
+    this.observe(refuge?[]:sightings);
     const age=this.report?this.time-this.report.time:Infinity;
-    const phase=!this.report||age>10?'patrol':this.incident&&this.time-this.incident.started<1.6?'respond':age<=2.4?'contain':'search';
+    const phase=!this.report||age>=2.4+SEARCH_SECONDS-1e-8?'patrol':this.incident&&this.time-this.incident.started<1.6?'respond':age<2.4-1e-8?'contain':'search';
     if(phase!==this.phase||units.length!==this.plans.size)this.planIn=0;
+    if(phase==='patrol'&&this.report){this.report=null;this.lastSighting=null;this.velocity={x:0,y:0};}
     this.phase=phase;this.planIn-=dt;
     if(this.planIn<=0){this.plan(units,age);this.planIn=.85;}
     return this.plans;
@@ -130,9 +140,9 @@ export class PoliceTactics {
       }else{
         const used=[anchor],point=(forward,lateral)=>({x:anchor.x+corridor.x*forward+side.x*lateral,y:anchor.y+corridor.y*forward+side.y*lateral});
         const specs=[
-          ['pressure',anchor],['intercept',gate],['flank',point(70,-220)],['flank',point(70,220)],
+          ['pressure',anchor],['intercept',gate],['block',point(70,-220)],['block',point(70,220)],
           ['pressure',anchor],['block',point(440,-160)],['block',point(-250,0)],
-          ['flank',point(-90,-330)],['flank',point(-90,330)],['block',point(440,180)],
+          ['block',point(-90,-330)],['block',point(-90,330)],['block',point(440,180)],
           ['intercept',point(600,0)],['block',point(-280,200)]
         ];
         slots=specs.slice(0,units.length).map(([role,preferred],i)=>({slot:`${role}-${i}`,role,goal:role==='pressure'?anchor:this.separated(preferred,used,anchor)}));
@@ -148,7 +158,8 @@ export class PoliceTactics {
     this.plans=next;
   }
   snapshot(){
-    const roles={pressure:0,intercept:0,flank:0,block:0,search:0,respond:0,patrol:0};for(const p of this.plans.values())roles[p.role]++;
-    return {phase:this.phase,age:this.report?Number((this.time-this.report.time).toFixed(2)):null,source:this.report?.source||null,known:this.report?copy(this.report.position):null,velocity:{x:Math.round(this.velocity.x),y:Math.round(this.velocity.y)},witnesses:this.witnesses,trap:this.trap?copy(this.trap):null,roles,generation:this.generation};
+    const roles={pressure:0,intercept:0,block:0,search:0,respond:0,patrol:0};for(const p of this.plans.values())roles[p.role]++;
+    const searchRemaining=this.phase==='search'?Math.min(SEARCH_SECONDS,Math.max(0,2.4+SEARCH_SECONDS-(this.time-this.report.time))):0;
+    return {phase:this.phase,searchRemaining,refugeId:this.refugeId,age:this.report?Number((this.time-this.report.time).toFixed(2)):null,source:this.report?.source||null,known:this.report?copy(this.report.position):null,velocity:{x:Math.round(this.velocity.x),y:Math.round(this.velocity.y)},witnesses:this.witnesses,trap:this.trap?copy(this.trap):null,roles,generation:this.generation};
   }
 }

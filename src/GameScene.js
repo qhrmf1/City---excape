@@ -2,7 +2,7 @@ import { makeActorTexture } from './TopViewArt.js';
 import Phaser from 'phaser';
 import { CityMap } from './CityMap.js';
 import { Player } from './Player.js';
-import { WORLD, BUILDINGS, HELIPAD } from './worldData.js';
+import { WORLD, BUILDINGS, HELIPAD, ROAD_X, ROAD_Y, ROAD_START, ROAD_END, POLICE_STATION, REFUGES, refugeAt } from './worldData.js';
 import { GameState, formatTime } from './GameState.js';
 import { RobberySystem, ROBBERY_RADIUS } from './RobberySystem.js';
 import { EscapeSystem } from './EscapeSystem.js';
@@ -122,7 +122,7 @@ export class GameScene extends Phaser.Scene {
   fitCity(){
     const v=cityView(this.scale.width,this.scale.height);
     if(this.pilotView)v.zoom=Math.min(1.2,v.zoom*3);
-    this.cameras.main.stopFollow().setViewport(0,0,v.width,v.height).setZoom(v.zoom).centerOn(WORLD.width/2,WORLD.height/2);
+    this.cameras.main.stopFollow().setViewport(v.left,0,v.width,v.height).setZoom(v.zoom).centerOn(WORLD.width/2,WORLD.height/2);
     if(this.pilotView)this.cameras.main.startFollow(this.player.sprite,true,1,1);
     this.game.canvas.dataset.cityView=JSON.stringify({canvasWidth:this.scale.width,canvasHeight:this.scale.height,viewWidth:v.width,zoom:v.zoom,worldWidth:WORLD.width,worldHeight:WORLD.height});
     for(const marker of this.facilityMarkers||[])marker.label.setFontSize(Math.round(11/v.zoom)).setPadding(4/v.zoom,2/v.zoom);
@@ -296,7 +296,7 @@ export class GameScene extends Phaser.Scene {
     const modes={patrol:0,alert:0,chase:0,search:0};
     for(const officer of this.police.officers)modes[officer.ai.mode]++;
     const tactics=this.police.tactics.snapshot(),r=tactics.roles;
-    const squadText=tactics.phase==='respond'?`상점 경보 · 전원 출동 ${r.respond}`:tactics.phase==='contain'?`추격 ${r.pressure} · 선점 ${r.intercept+r.block} · 측면 ${r.flank}`:tactics.phase==='search'?`시야 상실 · 분산 수색 ${r.search}`:`구역 순찰 ${this.police.officers.length}`;
+    const squadText=tactics.phase==='respond'?`상점 경보 · 전원 출동 ${r.respond}`:tactics.phase==='contain'?`추격 ${r.pressure} · 요격 ${r.intercept} · 차단 ${r.block}`:tactics.phase==='search'?`분산 수색 ${r.search} · ${Math.ceil(tactics.searchRemaining)}초`:`구역 순찰 ${this.police.officers.length}`;
     document.getElementById('ai-summary').textContent=`경찰 ${this.police.officers.length} · 경찰차 ${this.police.fleet.cars.length} · 탱크 ${this.police.fleet.tanks.length}\n${squadText}`;
     this.game.canvas.dataset.vehicles=JSON.stringify(this.police.fleet.snapshot());
     this.game.canvas.dataset.tactics=JSON.stringify(tactics);
@@ -304,7 +304,7 @@ export class GameScene extends Phaser.Scene {
     this.game.canvas.dataset.police=JSON.stringify(this.police.officers.map(o=>({id:o.id,x:Math.round(o.sprite.x),y:Math.round(o.sprite.y),mode:o.ai.mode,role:o.ai.role,goal:o.ai.goal,post:this.police.tactics.plans.get(o.id)?.goal,route:o.ai.route.length})));
     this.game.canvas.dataset.player=JSON.stringify({x:p.x,y:p.y,body:{x:p.body.x,y:p.body.y,width:p.body.width,height:p.body.height},scale:p.scaleX,health:vitals.health,maxHealth:vitals.maxHealth,speedMultiplier:this.player.speedMultiplier,stamina:vitals.stamina,searches:this.police.nav.searches});
     document.getElementById('position').textContent=`${Math.round(p.x)}, ${Math.round(p.y)}`;
-    document.getElementById('movement').textContent=!this.started?'준비':this.paused?'일시정지':this.state.phase==='lost'?'체포됨':this.state.phase==='won'?'탈출 성공':this.state.phase==='departing'?'헬기 이륙 중':this.state.phase==='collect'&&this.robKey.isDown&&f?.remaining>0?(this.player.moving?'이동하며 보석 확보 중':'보석 확보 중'):this.player.running?'달리기':vitals.exhausted?'기진맥진 · 25%까지 회복':this.player.moving?'걷기':'대기';
+    document.getElementById('movement').textContent=!this.started?'준비':this.paused?'일시정지':this.state.phase==='lost'?'체포됨':this.state.phase==='won'?'탈출 성공':this.state.phase==='departing'?'헬기 이륙 중':this.state.phase==='collect'&&this.robKey.isDown&&f?.remaining>0?(this.player.moving?'이동하며 보석 확보 중':'보석 확보 중'):refugeAt(p)?'도둑 전용 골목':this.player.running?'달리기':vitals.exhausted?'기진맥진 · 25%까지 회복':this.player.moving?'걷기':'대기';
     const interact=this.started&&!this.paused&&f&&this.state.phase==='collect';
     document.getElementById('interaction').classList.toggle('hidden',!interact);
     if(interact){
@@ -318,7 +318,7 @@ export class GameScene extends Phaser.Scene {
       document.getElementById('objective-text').textContent='다시 도전해 경찰을 따돌려 보세요.';
     }else if(this.state.phase!=='collect'){
       document.getElementById('objective-title').textContent=this.state.phase==='won'?'도시 탈출 성공!':'헬기장으로 이동하세요';
-      document.getElementById('objective-text').textContent='보석 30개 확보 완료. 오른쪽 아래 H 표시에 들어가면 자동으로 탑승합니다.';
+      document.getElementById('objective-text').textContent='보석 30개 확보 완료. 남쪽 H 표시에 들어가면 자동으로 탑승합니다.';
     }
     for(const {f,ring,label}of this.facilityMarkers){
       label.setText(f.remaining?`◆ ${f.remaining}`:'✓').setAlpha(f.remaining?1:.55);
@@ -332,12 +332,23 @@ export class GameScene extends Phaser.Scene {
   drawMinimap(){
     const canvas=document.getElementById('minimap'),ctx=canvas.getContext('2d');
     const sx=canvas.width/WORLD.width,sy=canvas.height/WORLD.height;
-    ctx.fillStyle='#3f6050';ctx.fillRect(0,0,260,220);
-    ctx.fillStyle='#a1aa8f';for(const x of [60,1080,1860,2740])ctx.fillRect(x*sx,0,130*sx,220);
-    for(const y of [80,640,1260,1830,2290])ctx.fillRect(0,y*sy,260,128*sy);
+    ctx.fillStyle='#3f6050';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.fillStyle='#a1aa8f';for(const x of ROAD_X)ctx.fillRect(x*sx,0,130*sx,canvas.height);
+    for(const y of ROAD_Y)ctx.fillRect(ROAD_START*sx,y*sy,(ROAD_END-ROAD_START)*sx,128*sy);
     ctx.fillStyle='#6f956c';ctx.fillRect(1220*sx,820*sy,590*sx,390*sy);
-    for(const b of BUILDINGS){ctx.fillStyle=b.type==='bank'?'#77c8bc':b.type==='jewel'?'#d0a5be':b.type==='bakery'?'#e6b77d':'#6e8180';ctx.fillRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy);}
-    for(const f of this.robbery.facilities)if(!f.remaining){ctx.fillStyle='#364c44';ctx.fillRect(f.x*sx,f.y*sy,f.w*sx,f.h*sy);}
+    for(const b of BUILDINGS){ctx.fillStyle=b.type==='bank'?'#77c8bc':b.type==='jewel'?'#d0a5be':b.type==='bakery'?'#e6b77d':b.type==='station'?'#79a1cf':'#6e8180';ctx.fillRect(b.x*sx,b.y*sy,b.w*sx,b.h*sy);}
+    for(const r of REFUGES){
+      ctx.fillStyle='#8de4cd';ctx.fillRect(r.x*sx,r.y*sy,r.w*sx,r.h*sy);
+    }
+    ctx.font='bold 13px Arial';ctx.textAlign='center';
+    for(const facility of this.robbery.facilities){
+      const x=(facility.x+facility.w/2)*sx,y=(facility.y+facility.h/2)*sy;
+      ctx.fillStyle=facility.remaining?'#17282e':'#384c47';
+      ctx.fillRect(x-11,y-9,22,18);
+      ctx.fillStyle=facility.remaining?'#ffe9a4':'#98b4a6';
+      ctx.fillText(facility.remaining?String(facility.remaining):'✓',x,y+5);
+    }
+    ctx.fillStyle='#152e45';ctx.fillText('P',(POLICE_STATION.x+POLICE_STATION.w/2)*sx,(POLICE_STATION.y+POLICE_STATION.h/2)*sy+5);
     ctx.strokeStyle=this.state.gems===30?'#efffab':'#91a785';ctx.lineWidth=2;ctx.beginPath();ctx.arc(HELIPAD.x*sx,HELIPAD.y*sy,9,0,Math.PI*2);ctx.stroke();
     ctx.fillStyle='#c4d995';ctx.font='bold 11px Arial';ctx.textAlign='center';ctx.fillText('H',HELIPAD.x*sx,HELIPAD.y*sy+4);
     for(const officer of this.police.officers){

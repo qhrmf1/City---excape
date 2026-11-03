@@ -2,12 +2,12 @@
 <style>*{box-sizing:border-box}body{margin:0;background:#13232d;color:#e4edda;font:14px sans-serif}header{padding:12px 18px;height:145px}h1{font-size:19px;margin:0 0 9px}p{font-size:12px}button{padding:9px;margin:3px;border:1px solid #628c86;border-radius:6px;background:#263e47;color:#e4edda;cursor:pointer}main{display:flex;height:calc(100vh - 145px)}#game{width:calc(100% - 320px);height:100%}pre{width:320px;padding:10px;overflow:auto;white-space:pre-wrap;font-size:11px;background:#1d3038;margin:0}</style>
 <header><h1>경찰 차량 통합 검증 · 개발용 화면</h1><p>실제 CityMap·Player·PoliceSquad·VehicleFleet를 사용하는 통제된 시나리오입니다. 본 게임의 일반 플레이 기록과 구분합니다.</p><button id="waves">증원표 시나리오</button><button id="car">경찰차 시나리오</button><button id="tank">탱크·나무 시나리오</button><button id="add">보석 +5</button><button id="pause">재개</button><span>WASD / 방향키 이동 · Shift 달리기 · ESC 일시정지</span></header>
 <main><div id="game"></div><pre id="status"></pre></main><script type="module">
-import {GameAudio} from '../src/GameAudio.js';import Phaser from 'phaser';import {CityMap} from '../src/CityMap.js';import {Player} from '../src/Player.js';import {PoliceSquad} from '../src/Police.js';import {GameScene} from '../src/GameScene.js';
+import {WORLD} from '../src/worldData.js';import {GameAudio} from '../src/GameAudio.js';import Phaser from 'phaser';import {CityMap} from '../src/CityMap.js';import {Player} from '../src/Player.js';import {PoliceSquad} from '../src/Police.js';import {GameScene} from '../src/GameScene.js';
 class VehicleCheck extends Phaser.Scene{
  constructor(){super('qa');}
  create(data={}){
   this.scenario=data.scenario||'waves';this.elapsed=0;this.gems=0;this.paused=true;this.ended=false;this.reason='';this.audio=this.registry.get('qaAudio')||new GameAudio({storage:null});this.registry.set('qaAudio',this.audio);this.audio.reset();this.events.once('shutdown',()=>this.audio.setActive(false));
-  this.physics.world.setBounds(24,24,2832,2352);this.map=new CityMap(this);if(!this.textures.exists('thief'))GameScene.prototype.makePlayerTexture.call(this);
+  this.physics.world.setBounds(24,24,WORLD.width-48,WORLD.height-48);this.map=new CityMap(this);if(!this.textures.exists('thief'))GameScene.prototype.makePlayerTexture.call(this);
   this.player=new Player(this);this.physics.add.collider(this.player.sprite,this.map.solids);
   this.police=new PoliceSquad(this,this.map,this.player,source=>{if(!this.paused&&!this.ended){this.player.vitals.kill();this.reason=source;this.ended=true;this.police.stop();}});
   if(this.scenario!=='waves'){
@@ -15,7 +15,7 @@ class VehicleCheck extends Phaser.Scene{
    if(this.scenario==='car'){this.player.sprite.body.reset(600,694);this.police.fleet.addCar({x:125,y:1324});}
    else{this.player.sprite.body.reset(430,770);this.police.fleet.addTank({x:125,y:780});}
   }
-  const zoom=Math.min(this.scale.width/2880,this.scale.height/2400)*.96;this.cameras.main.setZoom(zoom).centerOn(1440,1200);
+  const zoom=Math.min(this.scale.width/WORLD.width,this.scale.height/WORLD.height)*.96;this.cameras.main.setZoom(zoom).centerOn(WORLD.width/2,WORLD.height/2);
   for(const key of ['waves','car','tank'])document.getElementById(key).onclick=()=>this.scene.restart({scenario:key});
   document.getElementById('add').onclick=()=>{this.gems=Math.min(30,this.gems+5);this.police.sync(this.gems);this.renderStatus();};
   document.getElementById('pause').onclick=()=>this.toggle();this.input.keyboard.on('keydown-ESC',()=>this.toggle());this.game.canvas.tabIndex=0;this.renderStatus();

@@ -1,7 +1,8 @@
+import { VEHICLE_SPAWNS, refugeAt } from './worldData.js';
 import { vehicleTexture } from './CityArt.js';
 import { makeActorTexture, faceTravel } from './TopViewArt.js';
 import { Navigation } from './Navigation.js';
-import { PoliceAI, PATROL_POINTS, spawnPoint } from './PoliceAI.js';
+import { PoliceAI, PATROL_POINTS } from './PoliceAI.js';
 import { RoadNavigation, RoadFollower, CarCycle, TankAim, firstShellHit, tankCanSee } from './VehicleAI.js';
 import { FOOT_SPEED, CAR_SPEED, TANK_SPEED, SHELL_SPEED, reinforcement } from './Reinforcements.js';
 
@@ -35,13 +36,13 @@ class PatrolCar {
   }
   setDriver(visible){this.driver.setVisible(visible);this.driverShadow.setVisible(visible);this.driver.body.enable=visible;if(!visible)this.driver.setVelocity(0);}
   resetNavigation(){this.follower=new RoadFollower(this.fleet.carNav);this.driverAI.nav=this.fleet.footNav;this.driverAI.route=[];this.driverAI.repath=0;}
-  update(dt,player,report,active){
+  update(dt,player,report,active,phase){
     this.moving=false;
     this.driverShadow.setPosition(this.driver.x+12,this.driver.y+16);
     if(!active){this.driver.setVelocity(0);return;}
     const distance=Math.hypot(this.driver.x-player.x,this.driver.y-player.y);
     const before=this.cycle.state;
-    this.cycle.update(dt,{close:Math.hypot(this.sprite.x-player.x,this.sprite.y-player.y)<200,far:distance>450,atCar:Math.hypot(this.driver.x-this.sprite.x,this.driver.y-this.sprite.y)<70});
+    this.cycle.update(dt,{close:!refugeAt(player)&&Math.hypot(this.sprite.x-player.x,this.sprite.y-player.y)<200,far:phase!=='search'&&distance>450,atCar:Math.hypot(this.driver.x-this.sprite.x,this.driver.y-this.sprite.y)<70});
     const state=this.cycle.state;
     if(before!==state){
       if(state==='boarding'||state==='alighting')this.fleet.cue('car-door',this.sprite);
@@ -61,12 +62,12 @@ class PatrolCar {
       if(Math.hypot(dx,dy)>.01)this.sprite.rotation=Math.atan2(dy,dx)+Math.PI/2;
       this.sprite.body.reset(next.x,next.y);
     }else if(state==='foot'||state==='returning'){
-      const target=state==='returning'?this.sprite:report?.position;
+      const target=state==='returning'&&phase!=='search'?this.sprite:report?.position;
       let dir={x:0,y:0};
       if(!this.fleet.footNav.valid(this.driver)){
         const q=this.fleet.footNav.project(this.driver),d=Math.hypot(q.x-this.driver.x,q.y-this.driver.y);if(d)dir={x:(q.x-this.driver.x)/d,y:(q.y-this.driver.y)/d};
-      }else if(state==='returning')dir=this.driverAI.follow(dt,this.driver,target);
-      else if(target)dir=this.driverAI.update(dt,this.driver,player,{phase:'contain',role:'pressure',slot:'driver',goal:target});
+      }else if(state==='returning'&&phase!=='search')dir=this.driverAI.follow(dt,this.driver,target);
+      else if(target)dir=this.driverAI.update(dt,this.driver,player,{phase,role:phase==='search'?'search':'pressure',slot:'driver-'+phase,goal:target});
       else dir=this.driverAI.update(dt,this.driver,player);
       this.driver.setVelocity(dir.x*FOOT_SPEED,dir.y*FOOT_SPEED);
       this.driver.setTexture(Math.hypot(dir.x,dir.y)>.1?'vehicle-officer-step-'+(Math.floor(this.fleet.elapsed*13)%2):'vehicle-officer');
@@ -87,10 +88,10 @@ class PursuitTank {
     this.label=fleet.scene.add.text(p.x,p.y+95,'탱크',{fontFamily:'Arial',fontStyle:'bold',color:'#f5c488',backgroundColor:'#3a3027'}).setOrigin(.5,0).setDepth(15);
   }
   resetNavigation(){this.follower=new RoadFollower(this.fleet.tankNav);}
-  update(dt,player,report,active){
+  update(dt,player,report,active,phase){
     this.moving=false;
     if(!active)return;
-    const visible=tankCanSee(this.sprite,player,this.fleet.map.obstacles);
+    const visible=!refugeAt(player)&&tankCanSee(this.sprite,player,this.fleet.map.obstacles);
     const before=this.aim.phase;
     const shot=this.aim.update(dt,visible,player);
     if(this.aim.phase==='aiming'&&before!=='aiming')this.fleet.cue('tank-aim',this.sprite);
@@ -120,9 +121,9 @@ export class VehicleFleet {
     Object.assign(this,{scene,map,player,onHit});this.cars=[];this.tanks=[];this.shells=[];this.elapsed=0;this.destroyed=0;this.shots=0;this.mapRevision=map.revision;
     this.footNav=footNav||new Navigation(map.obstacles);this.carNav=new RoadNavigation(map.obstacles,36);this.tankNav=new RoadNavigation(map.obstacles,48);
     textures(scene);this.vehicleGroup=scene.physics.add.group();this.driverGroup=scene.physics.add.group();
-    scene.physics.add.collider(this.driverGroup,map.solids);scene.physics.add.collider(this.driverGroup,this.vehicleGroup);
+    scene.physics.add.collider(this.driverGroup,map.solids);scene.physics.add.collider(this.driverGroup,map.policeBarriers);scene.physics.add.collider(this.driverGroup,this.vehicleGroup);
     scene.physics.add.collider(player.sprite,this.vehicleGroup,(_p,v)=>{if(v.getData('tank'))onHit('tank-contact');});
-    scene.physics.add.overlap(player.sprite,this.driverGroup,()=>onHit('police'));
+    scene.physics.add.overlap(player.sprite,this.driverGroup,()=>{if(!refugeAt(player.sprite.body.center))onHit('police');});
   }
   rebuild(footNav){
     this.footNav=footNav||new Navigation(this.map.obstacles);this.carNav=new RoadNavigation(this.map.obstacles,36);this.tankNav=new RoadNavigation(this.map.obstacles,48);this.mapRevision=this.map.revision;
@@ -130,11 +131,10 @@ export class VehicleFleet {
   }
   addCar(p){const car=new PatrolCar(this,this.carNav.project(p),this.cars.length);this.cars.push(car);return car;}
   addTank(p){const tank=new PursuitTank(this,this.tankNav.project(p),this.tanks.length);tank.sprite.setData('tank',true);this.tanks.push(tank);return tank;}
-  sync(gems,others=[]){
+  sync(gems){
     const desired=reinforcement(gems),before=this.cars.length+this.tanks.length;
-    const spawn=nav=>spawnPoint(nav,this.player.sprite.body.center,[...others,...this.cars.map(v=>v.sprite),...this.tanks.map(v=>v.sprite)],50+this.cars.length+this.tanks.length);
-    while(this.cars.length<desired.cars){const p=spawn(this.carNav);if(!p)break;this.addCar(p);}
-    while(this.tanks.length<desired.tanks){const p=spawn(this.tankNav);if(!p)break;this.addTank(p);}
+    while(this.cars.length<desired.cars)this.addCar(VEHICLE_SPAWNS[0]);
+    while(this.tanks.length<desired.tanks)this.addTank(VEHICLE_SPAWNS[1+this.tanks.length]);
     return this.cars.length+this.tanks.length-before;
   }
   sightings(player){
@@ -163,11 +163,11 @@ export class VehicleFleet {
     const view=this.scene.add.ellipse(origin.x,origin.y,22,11,0xffdca2).setRotation(Math.atan2(dy,dx)).setDepth(22);
     this.shells.push({x:origin.x,y:origin.y,vx:dx/d*SHELL_SPEED,vy:dy/d*SHELL_SPEED,life:2,view});this.shots++;this.cue('cannon',origin);
   }
-  update(dt,report,active){
+  update(dt,report,active,phase=report?'contain':'patrol'){
     const p=this.player.sprite.body.center;
     if(active)this.elapsed+=dt;
-    for(const car of this.cars)car.update(dt,p,report,active);
-    for(const tank of this.tanks)tank.update(dt,p,report,active);
+    for(const car of this.cars)car.update(dt,p,report,active,phase);
+    for(const tank of this.tanks)tank.update(dt,p,report,active,phase);
     if(!active)return;
     for(const shell of [...this.shells]){
       const step=Math.min(dt,shell.life),next={x:shell.x+shell.vx*step,y:shell.y+shell.vy*step};
