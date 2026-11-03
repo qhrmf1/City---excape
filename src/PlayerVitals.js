@@ -30,7 +30,12 @@ export class PlayerVitals {
   }
   hit(){
     if(this.invulnerable>0||this.health===0)return false;
-    this.health--;this.invulnerable=1.5;return true;
+    this.health--;
+    this.invulnerable=1.5;
+    this.stamina=100;
+    this.exhausted=false;
+    this.recoveryDelay=0;
+    return true;
   }
   kill(){
     if(this.health===0)return false;

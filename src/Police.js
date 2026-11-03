@@ -1,6 +1,7 @@
+import { OFFICER_SPAWNS, REFUGES, refugeAt, refugeEntrance } from './worldData.js';
 import { makeActorTexture, faceTravel } from './TopViewArt.js';
 import { Navigation } from './Navigation.js';
-import { PoliceAI, reinforcement, spawnPoint } from './PoliceAI.js';
+import { PoliceAI, reinforcement } from './PoliceAI.js';
 import { PoliceTactics, ROLE_STYLE } from './PoliceTactics.js';
 import { VehicleFleet } from './Vehicles.js';
 
@@ -50,16 +51,17 @@ export class Police {
 export class PoliceSquad {
   constructor(scene,map,player,onHit){
     this.scene=scene;this.player=player;this.officers=[];
-    this.nav=new Navigation(map.obstacles);
+    this.nav=new Navigation([...map.obstacles,...REFUGES]);
     this.tactics=new PoliceTactics(this.nav);
     policeTexture(scene);
     this.group=scene.physics.add.group();
     scene.physics.add.collider(this.group,map.solids);
+    scene.physics.add.collider(this.group,map.policeBarriers);
     scene.physics.add.collider(this.group,this.group);
-    scene.physics.add.overlap(player.sprite,this.group,()=>onHit('police'));
+    scene.physics.add.overlap(player.sprite,this.group,()=>{if(!refugeAt(player.sprite.body.center))onHit('police');});
     this.fleet=new VehicleFleet(scene,map,player,onHit,this.nav);this.map=map;this.mapRevision=map.revision;
     scene.physics.add.collider(this.group,this.fleet.vehicleGroup);
-    this.add({x:1925,y:1300});
+    this.add(OFFICER_SPAWNS[0]);
   }
   add(point){
     if(!point)return;
@@ -68,27 +70,28 @@ export class PoliceSquad {
   }
   sync(gems){
     const {count}=reinforcement(gems),before=this.officers.length;
-    while(this.officers.length<count){const point=spawnPoint(this.nav,this.player.sprite.body.center,this.officers.map(o=>o.sprite),this.officers.length);if(!point)break;this.add(point);}
-    return this.officers.length-before+this.fleet.sync(gems,this.officers.map(o=>o.sprite));
+    while(this.officers.length<count)this.add(OFFICER_SPAWNS[this.officers.length]);
+    return this.officers.length-before+this.fleet.sync(gems);
   }
   alarm(position){this.tactics.alarm(position);}
   update(dt,gems,active){
     if(this.mapRevision!==this.map.revision){
-      this.nav=new Navigation(this.map.obstacles);this.mapRevision=this.map.revision;
+      this.nav=new Navigation([...this.map.obstacles,...REFUGES]);this.mapRevision=this.map.revision;
       this.tactics.nav=this.nav;this.tactics.gates=this.tactics.gates.filter(p=>this.nav.valid(p));this.tactics.planIn=0;
       for(const o of this.officers){o.nav=this.nav;o.ai.nav=this.nav;o.ai.route=[];o.ai.repath=0;}
       this.fleet.rebuild(this.nav);
     }
     const target=this.player.sprite.body.center,speed=reinforcement(gems).speed;
+    const refuge=refugeAt(target);
     let tasks=this.tactics.plans;
     if(active){
       const visibleGoal=this.nav.project(target);
-      const sightings=[...this.officers.filter(o=>Math.hypot(o.sprite.x-target.x,o.sprite.y-target.y)<700&&this.nav.clear(o.sprite,visibleGoal)).map(o=>({id:o.id,position:{x:target.x,y:target.y}})),...this.fleet.sightings(target)];
-      tasks=this.tactics.update(dt,this.officers.map(o=>({id:o.id,position:{x:o.sprite.x,y:o.sprite.y}})),sightings);
+      const sightings=refuge?[]:[...this.officers.filter(o=>Math.hypot(o.sprite.x-target.x,o.sprite.y-target.y)<700&&this.nav.clear(o.sprite,visibleGoal)).map(o=>({id:o.id,position:{x:target.x,y:target.y}})),...this.fleet.sightings(target)];
+      tasks=this.tactics.update(dt,this.officers.map(o=>({id:o.id,position:{x:o.sprite.x,y:o.sprite.y}})),sightings,refuge?{id:refuge.id,entrance:refugeEntrance(refuge,target)}:null);
     }
     for(const officer of this.officers)officer.update(dt,target,this.officers,speed,active,tasks.get(officer.id));
-    const report=this.tactics.report&&this.tactics.time-this.tactics.report.time<=10?this.tactics.report:null;
-    this.fleet.update(dt,report,active);
+    const report=this.tactics.report;
+    this.fleet.update(dt,report,active,this.tactics.phase);
   }
   stop(){for(const o of this.officers)o.sprite.setVelocity(0);this.fleet.stop();}
   get totalUnits(){return this.officers.length+this.fleet.cars.length+this.fleet.tanks.length;}

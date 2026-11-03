@@ -1,10 +1,10 @@
 import { Navigation } from './Navigation.js';
-import { WORLD } from './worldData.js';
+import { WORLD, ROAD_X, ROAD_Y, ROAD_START, ROAD_END } from './worldData.js';
 import { BOARD_SECONDS, ALIGHT_SECONDS, TANK_AIM_SECONDS, TANK_RELOAD_SECONDS } from './Reinforcements.js';
 
 export const ROADS=[
-  ...[60,1080,1860,2740].map(x=>({x,y:0,w:130,h:WORLD.height})),
-  ...[80,640,1260,1830,2290].map(y=>({x:60,y,w:2810,h:128}))
+  ...ROAD_X.map(x=>({x,y:0,w:130,h:WORLD.height})),
+  ...ROAD_Y.map(y=>({x:ROAD_START,y,w:ROAD_END-ROAD_START,h:128}))
 ];
 export class RoadNavigation extends Navigation {
   constructor(obstacles,clearance=48){super(obstacles,{cell:16,clearance});}

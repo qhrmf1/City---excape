@@ -1,3 +1,4 @@
+import { WORLD, ROAD_X, ROAD_Y, ROAD_START, ROAD_END, REFUGES, HELIPAD } from './worldData.js';
 // One light direction, orthographic materials. Textures are generated once and
 // reused; buildings, trees and vehicles remain independent physical objects.
 const circle=(c,x,y,r,color)=>{c.fillStyle=color;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();};
@@ -9,23 +10,34 @@ const plate=(c,x,y,w,h,color,lift=6)=>{
 };
 const texture=(s,key,w,h,draw)=>{if(!s.textures.exists(key)){const t=s.textures.createCanvas(key,w,h);draw(t.context,w,h);t.refresh();}return key;};
 export function cityGround(scene){
-  return texture(scene,'city-ground-v2',2880,2400,(c,w,h)=>{
+  const {width:w,height:h}=WORLD;
+  for(const x of [0,w/2])for(const y of [0,h/2]){
+    const key=texture(scene,'city-ground-'+x+'-'+y,w/2,h/2,c=>{
+      c.save();
+      c.translate(-x,-y);
+      drawGround(c,w,h);
+      c.restore();
+    });
+    scene.add.image(x,y,key).setOrigin(0);
+  }
+}
+function drawGround(c,w,h){
     c.fillStyle='#799451';c.fillRect(0,0,w,h);
     for(let i=0;i<18000;i++){c.fillStyle=i%2?'#d6e59715':'#304a2714';c.fillRect((i*137.37)%w,(i*83.61)%h,3,2);}
-    const xs=[60,1080,1860,2740],ys=[80,640,1260,1830,2290];
-    c.fillStyle='#dedec9';for(const x of xs)c.fillRect(x-25,30,180,2345);for(const y of ys)c.fillRect(35,y-25,2830,178);
+    const xs=ROAD_X,ys=ROAD_Y;
+    c.fillStyle='#dedec9';for(const x of xs)c.fillRect(x-25,30,180,h-55);for(const y of ys)c.fillRect(35,y-25,w-50,178);
     c.strokeStyle='#a8b09a';c.lineWidth=1;
-    for(const x of xs)for(let y=35;y<2370;y+=25){c.beginPath();c.moveTo(x-24,y);c.lineTo(x+155,y);c.stroke();}
-    for(const y of ys)for(let x=35;x<2860;x+=25){c.beginPath();c.moveTo(x,y-24);c.lineTo(x,y+153);c.stroke();}
-    c.fillStyle='#373e40';for(const x of xs)c.fillRect(x,30,130,2340);for(const y of ys)c.fillRect(60,y,2810,128);
+    for(const x of xs)for(let y=35;y<h-30;y+=25){c.beginPath();c.moveTo(x-24,y);c.lineTo(x+155,y);c.stroke();}
+    for(const y of ys)for(let x=35;x<w-20;x+=25){c.beginPath();c.moveTo(x,y-24);c.lineTo(x,y+153);c.stroke();}
+    c.fillStyle='#373e40';for(const x of xs)c.fillRect(x,30,130,h-60);for(const y of ys)c.fillRect(ROAD_START,y,ROAD_END-ROAD_START,128);
     for(let i=0;i<14000;i++){const x=(i*91.71)%w,y=(i*163.39)%h;if(xs.some(v=>x>=v&&x<=v+130)||ys.some(v=>y>=v&&y<=v+128)){c.fillStyle=i%2?'#e2e7da08':'#101b1d10';c.fillRect(x,y,2,2);}}
-    c.fillStyle='#c4c6ab';for(const x of xs)for(let y=36;y<2370;y+=70)if(!ys.some(v=>y>v-50&&y<v+160))c.fillRect(x+64,y,2,30);
-    for(const y of ys)for(let x=65;x<2850;x+=70)if(!xs.some(v=>x>v-50&&x<v+160))c.fillRect(x,y+63,30,2);
+    c.fillStyle='#c4c6ab';for(const x of xs)for(let y=36;y<h-30;y+=70)if(!ys.some(v=>y>v-50&&y<v+160))c.fillRect(x+64,y,2,30);
+    for(const y of ys)for(let x=65;x<w-30;x+=70)if(!xs.some(v=>x>v-50&&x<v+160))c.fillRect(x,y+63,30,2);
     for(const x of xs)for(const y of ys){
       c.fillStyle='#373e40';c.fillRect(x-3,y-3,136,134);
       c.fillStyle='#e3e6d8';for(let n=0;n<9;n++){
         c.fillRect(x+3+n*14,y-22,7,18);c.fillRect(x+3+n*14,y+132,7,18);
-        if(x>60)c.fillRect(x-22,y+3+n*14,18,7);if(x<2740)c.fillRect(x+134,y+3+n*14,18,7);
+        if(x>60)c.fillRect(x-22,y+3+n*14,18,7);if(x<ROAD_X.at(-1))c.fillRect(x+134,y+3+n*14,18,7);
       }
       // Street light viewed from above, with a consistent cast shadow.
       for(const [px,py] of [[x-15,y-15],[x+145,y+145]]){
@@ -43,20 +55,26 @@ export function cityGround(scene){
     for(const [x,y] of [[1400,975],[1600,1055]]){plate(c,x,y,60,14,'#a78c5b',5);c.fillStyle='#d2b57d';c.fillRect(x+3,y+3,54,2);}
     circle(c,1511,1016,57,'#eee6cc');circle(c,1511,1016,49,'#365e66');circle(c,1508,1013,43,'#78bcc1');
     for(let n=0;n<4;n++){c.strokeStyle='#c5e9de66';c.lineWidth=2;c.beginPath();c.arc(1508,1013,12+n*9,0,Math.PI*2);c.stroke();}circle(c,1508,1013,8,'#e7e6cb');
-    plate(c,2070,1970,590,270,'#545d57',2);c.strokeStyle='#d9d9ba';c.lineWidth=3;
-    for(let x=2090;x<2650;x+=75)c.strokeRect(x,1985,65,72);
-    circle(c,2360,2110,100,'#394c40');c.strokeStyle='#d2ddad';c.lineWidth=5;c.beginPath();c.arc(2360,2110,89,0,Math.PI*2);c.stroke();
-    c.fillStyle='#d9e2b9';c.textAlign='center';c.font='bold 80px Arial';c.fillText('H',2360,2138);
+    for(const r of REFUGES){
+      c.fillStyle='#316e64';c.fillRect(r.x,r.y,r.w,r.h);
+      c.strokeStyle='#89e8cf';c.lineWidth=4;c.strokeRect(r.x+3,r.y+3,r.w-6,r.h-6);
+      c.fillStyle='#b2ebd3';c.textAlign='center';c.font='bold 23px Arial';
+      c.fillText('↓',r.x+r.w/2,r.y+32);c.fillText('↑',r.x+r.w/2,r.y+r.h-10);
+    }
+    plate(c,3750,3406,370,54,'#647f92',2);
+    plate(c,2975,3110,585,280,'#545d57',2);c.strokeStyle='#d9d9ba';c.lineWidth=3;
+    for(let x=2995;x<3540;x+=75)c.strokeRect(x,3125,65,55);
+    circle(c,HELIPAD.x,HELIPAD.y,100,'#394c40');c.strokeStyle='#d2ddad';c.lineWidth=5;c.beginPath();c.arc(HELIPAD.x,HELIPAD.y,89,0,Math.PI*2);c.stroke();
+    c.fillStyle='#d9e2b9';c.textAlign='center';c.font='bold 80px Arial';c.fillText('H',HELIPAD.x,HELIPAD.y+28);
     c.strokeStyle='#b4c294';c.lineWidth=8;c.strokeRect(25,25,w-50,h-50);
-  });
 }
 export function cityRoof(scene,b){
   return texture(scene,`city-roof-${b.x}-${b.y}`,b.w,b.h+15,(c,w,h)=>{
     const seed=Math.floor(b.x/10+b.y/10),bank=b.type==='bank',jewel=b.type==='jewel';
-    const colors=bank?['#8c9b87','#66776d']:jewel?['#acb3ad','#737e81']:b.type==='bakery'?['#c09a70','#8b6e50']:[['#b4b49c','#7e8270'],['#9caaad','#647a7d'],['#b5a18c','#887565']][seed%3];
+    const colors=b.type==='station'?['#869db9','#4e6786']:bank?['#8c9b87','#66776d']:jewel?['#acb3ad','#737e81']:b.type==='bakery'?['#c09a70','#8b6e50']:[['#b4b49c','#7e8270'],['#9caaad','#647a7d'],['#b5a18c','#887565']][seed%3];
     c.fillStyle='#e2dfca';c.fillRect(0,0,w,h);
     const g=c.createLinearGradient(0,0,w,h);g.addColorStop(0,colors[0]);g.addColorStop(1,colors[1]);c.fillStyle=g;c.fillRect(9,9,w-18,h-18);
-    c.fillStyle='#20302830';c.fillRect(9,9,w-18,8);c.fillRect(9,9,8,h-18);
+    c.fillStyle='#2030w-50';c.fillRect(9,9,w-18,8);c.fillRect(9,9,8,h-18);
     for(let n=0;n<1800;n++){c.fillStyle=n%2?'#f5f6dd15':'#182a2418';c.fillRect(12+(n*73.17%(w-24)),12+(n*39.31%(h-24)),1.5,1.5);}
     c.strokeStyle='#303c3625';c.lineWidth=1;for(let y=20;y<h-12;y+=38){c.beginPath();c.moveTo(10,y);c.lineTo(w-10,y);c.stroke();}
     c.fillStyle='#f5f0d7';c.fillRect(0,0,w,4);c.fillRect(0,0,4,h);c.fillStyle='#586556';c.fillRect(w-5,0,5,h);c.fillRect(0,h-5,w,5);
