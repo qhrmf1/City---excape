@@ -1,3 +1,4 @@
+import { faceTravel } from './TopViewArt.js';
 import Phaser from 'phaser';
 import { SPAWN, SPEED, direction } from './worldData.js';
 import { PlayerVitals } from './PlayerVitals.js';
@@ -5,10 +6,10 @@ export class Player {
   constructor(scene) {
     this.scene=scene;
     this.sprite=scene.physics.add.sprite(SPAWN.x,SPAWN.y,'thief');
-    // Twice the visual size; keep the original foot collision footprint for alleys.
-    this.sprite.setScale(2).setOrigin(.5,.74);
-    this.sprite.body.setSize(11,11.5).setOffset(18.5,36.5);
-    this.vitals=new PlayerVitals();
+    // Centered overhead sprite; retain the original 22 x 23 world collision footprint.
+    this.sprite.setScale(1.4).setOrigin(.5);
+    this.sprite.body.setSize(22/1.4,23/1.4).setOffset(32-11/1.4,32-11.5/1.4);
+    this.vitals=new PlayerVitals();this.speedMultiplier=1;
     this.sprite.setCollideWorldBounds(true).setDepth(10);
     this.keys=scene.input.keyboard.addKeys('W,A,S,D,SHIFT,UP,DOWN,LEFT,RIGHT');
     this.facing=1;this.phase=0;
@@ -20,13 +21,14 @@ export class Player {
     this.moving=!!(x||y);
     this.vitals.update(dt,{moving:this.moving,sprint:k.SHIFT.isDown,active});
     this.running=this.vitals.running;
-    const velocity=direction(x,y,this.running?SPEED.run:SPEED.walk);
+    const velocity=direction(x,y,(this.running?SPEED.run:SPEED.walk)*this.speedMultiplier);
     this.sprite.setVelocity(velocity.x,velocity.y);
     if(x)this.facing=x;
-    this.sprite.setFlipX(this.facing<0);
+    faceTravel(this.sprite,x,y);
     this.phase+=dt*(this.running?21:13);
+    this.sprite.setTexture(this.moving?'thief-step-'+(Math.floor(this.phase)%2):'thief');
     // Per-frame body animation; physics body retains a constant footprint.
-    this.sprite.setAngle(this.moving?Math.sin(this.phase)*5:0);
+    // Rotation follows travel; Arcade collision remains axis-aligned.
   }
   reset() {this.sprite.body.reset(SPAWN.x,SPAWN.y);this.sprite.setVelocity(0);}
 }

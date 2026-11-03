@@ -1,5 +1,7 @@
-export const PATROL_POINTS=[{x:120,y:700},{x:1190,y:700},{x:1925,y:700},{x:2780,y:1300},{x:1925,y:1840},{x:1190,y:1840},{x:120,y:1840},{x:1190,y:2300}];
-export function reinforcement(gems){const level=Math.min(10,Math.floor(Math.max(0,gems)/3));return {count:2+level,speed:155*Math.min(1.4,1+.04*level)};}
+import { refugeAt } from './worldData.js';
+export const SEARCH_SECONDS=4;
+export const PATROL_POINTS=[{x:120,y:700},{x:1190,y:700},{x:1925,y:700},{x:2780,y:1300},{x:1925,y:1840},{x:1190,y:1840},{x:120,y:1840},{x:1190,y:2300},{x:1145,y:2924},{x:2805,y:2924},{x:3605,y:2924},{x:4225,y:2360},{x:3605,y:704},{x:4225,y:3524}];
+export { reinforcement } from './Reinforcements.js';
 export function spawnPoint(nav,player,others,id){
   let best=null,score=Infinity;
   for(let i=(id*17)%31;i<nav.nodes.length;i+=31){
@@ -18,18 +20,18 @@ export class PoliceAI {
       this.role=task.role;this.mode=task.phase==='patrol'?'patrol':task.phase==='search'?'search':'chase';
       let target=task.goal;
       const near=Math.hypot(player.x-position.x,player.y-position.y);
-      const visible=near<700&&this.nav.clear(position,this.nav.project(player));
+      const visible=!refugeAt(player)&&near<700&&this.nav.clear(position,this.nav.project(player));
       // Only the pressure team follows a visible target freely. Other teams
       // keep their posts, with a short arrest radius at the assigned position.
       const atPost=Math.hypot(position.x-task.goal.x,position.y-task.goal.y)<200;
-      const arrestRadius=task.role==='flank'?90:140;
+      const arrestRadius=140;
       if(task.phase==='contain'&&visible&&(task.role==='pressure'||(atPost&&near<arrestRadius)))target=player;
       if(this.taskSlot!==task.slot){this.repath=0;this.route=[];this.taskSlot=task.slot;}
       this.goal={x:target.x,y:target.y};
       return this.follow(dt,position,target);
     }
     const playerGoal=this.nav.project(player);
-    const visible=Math.hypot(player.x-position.x,player.y-position.y)<700&&this.nav.clear(position,playerGoal);
+    const visible=!refugeAt(player)&&Math.hypot(player.x-position.x,player.y-position.y)<700&&this.nav.clear(position,playerGoal);
     if(visible){
       this.lastKnown={x:player.x,y:player.y};this.lost=0;
       if(this.mode==='patrol'||this.mode==='search'){this.mode='alert';this.alert=.35;this.repath=0;}
@@ -38,7 +40,7 @@ export class PoliceAI {
     let target;
     if(this.mode==='chase'){
       if(!visible)this.lost+=dt;
-      if(this.lost>2.8){this.mode='search';this.search=4;}
+      if(this.lost>2.8){this.mode='search';this.search=SEARCH_SECONDS;return this.follow(dt,position,this.lastKnown);}
       target=this.lastKnown;
     }
     if(this.mode==='search'){

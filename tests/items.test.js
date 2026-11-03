@@ -8,7 +8,7 @@ import { RobberySystem } from '../src/RobberySystem.js';
 import { GameState } from '../src/GameState.js';
 import { BUILDINGS } from '../src/worldData.js';
 const chain=new Proxy({}, {get:()=>()=>chain});
-const scene={physics:{add:{staticGroup:()=>({add(){}})}},add:{graphics:()=>chain,rectangle:()=>({}),text:()=>chain}};
+const scene={textures:{exists:()=>true},physics:{add:{staticGroup:()=>({add(){}})}},add:{image:()=>chain,graphics:()=>chain,rectangle:()=>({}),text:()=>chain}};
 const nav=new Navigation(new CityMap(scene).obstacles),facilities=new RobberySystem(BUILDINGS,new GameState()).facilities;
 const away={x:41,y:41};
 test('first item at 10 seconds, one each interval, pause freezes spawn and restart clears items',()=>{

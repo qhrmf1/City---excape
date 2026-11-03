@@ -13,7 +13,7 @@ export class GameAudio {
     this.context=null;this.contextsCreated=0;this.unlocked=false;this.failed=false;this.errors=0;this.lastError='';
     this.voices=new Set();this.events={};this.active=false;this.step=0;this.musicSteps=0;
     this.nextBeat=0;this.threat=0;this.sirenWait=0;this.footWait=0;this.robWait=0;this.rotorWait=0;this.peak=0;
-    this.resets=0;
+    this.resets=0;this.carWait=0;this.carSirenWait=0;this.trackWait=0;
   }
   get enabled(){return !this.muted&&this.volume>0;}
   save(){try{this.storage?.setItem(STORAGE_KEY,JSON.stringify({volume:this.volume,muted:this.muted}));}catch{/* settings are still kept for this session */}}
@@ -59,7 +59,7 @@ export class GameAudio {
   }
   reset(){
     this.setActive(false);this.stopAll();this.step=0;this.musicSteps=0;this.events={};this.peak=0;
-    this.threat=0;this.sirenWait=0;this.footWait=0;this.robWait=0;this.rotorWait=0;this.resets++;
+    this.threat=0;this.sirenWait=0;this.footWait=0;this.robWait=0;this.rotorWait=0;this.carWait=0;this.carSirenWait=0;this.trackWait=0;this.resets++;
   }
   stopAll(){
     const now=this.context?.currentTime||0;
@@ -93,14 +93,24 @@ export class GameAudio {
   sequence(notes,gap,{gain=.12,type='triangle',duration=.2,at=this.context?.currentTime||0}={}){
     notes.forEach((note,index)=>this.tone(hz(note),duration,{at:at+index*gap,type,gain}));
   }
-  play(name,{force=false}={}){
+  play(name,{force=false,level=1}={}){
     if(!this.unlocked||!this.enabled||(!this.active&&!force))return;
+    level=Math.max(0,Math.min(1,Number(level)||0));if(!level)return;
     this.events[name]=(this.events[name]||0)+1;
     const now=this.context.currentTime;
     switch(name){
       case 'start':this.sequence([62,69,74],.075,{gain:.09,duration:.17});break;
       case 'gem':this.sequence([86,93],.065,{gain:.12,type:'sine',duration:.22});break;
       case 'pickup':this.sequence([74,81,86],.07,{gain:.1,type:'triangle',duration:.2});break;
+      case 'car-engine':this.tone(72,.18,{gain:.045*level,end:96,type:'sawtooth',filter:320});this.tone(144,.13,{gain:.015*level,end:182,type:'triangle'});break;
+      case 'car-siren':this.tone(570,.36,{gain:.055*level,end:940});this.tone(940,.4,{at:now+.36,gain:.055*level,end:570});break;
+      case 'car-door':this.noise(.07,{gain:.11*level,filter:1100,kind:'lowpass'});this.tone(125,.14,{gain:.055*level,end:65,type:'triangle'});break;
+      case 'car-start':this.tone(48,.32,{gain:.05*level,end:125,type:'sawtooth',filter:380});break;
+      case 'tank-engine':this.tone(48,.2,{gain:.065*level,end:43,type:'triangle'});this.noise(.14,{gain:.055*level,filter:450,kind:'lowpass'});this.noise(.045,{gain:.025*level,filter:1700});break;
+      case 'tank-aim':this.tone(820,.09,{gain:.045*level,type:'square',filter:1500});this.tone(1040,.09,{at:now+.19,gain:.045*level,type:'square',filter:1600});break;
+      case 'tank-reload':this.noise(.16,{gain:.07*level,filter:1200,kind:'bandpass'});this.tone(170,.12,{gain:.035*level,end:100,type:'triangle'});break;
+      case 'cannon':this.noise(.24,{gain:.16*level,filter:550,kind:'lowpass'});this.tone(100,.42,{gain:.14*level,end:32,type:'triangle'});break;
+      case 'terrain':this.noise(.13,{gain:.1,filter:950,kind:'lowpass'});break;
       case 'reinforcement':this.tone(550,.24,{gain:.07,end:830,type:'triangle'});this.tone(830,.26,{at:now+.24,gain:.07,end:550,type:'triangle'});break;
       case 'damage':this.noise(.16,{gain:.15,filter:450,kind:'lowpass'});this.tone(180,.24,{gain:.13,end:55,type:'sawtooth',filter:900});break;
       case 'tired':this.tone(220,.2,{gain:.06,end:120,type:'triangle'});break;
@@ -124,11 +134,15 @@ export class GameAudio {
     if(k===0)for(const note of [root+12,root+15,root+19])this.tone(hz(note),1.8,{at,gain:.019,type:'sine',bus:'music'});
     this.step=(this.step+1)%64;this.musicSteps++;
   }
-  update(dt,{active=false,moving=false,running=false,robbing=false,threat=0,helicopter=false,rotorLevel=.3}={}){
+  update(dt,{active=false,moving=false,running=false,robbing=false,threat=0,helicopter=false,rotorLevel=.3,vehicles={}}={}){
     this.setActive(active);
     if(!active||!this.enabled||!this.unlocked||this.context?.state!=='running')return;
     this.threat=Math.max(0,Math.min(1,threat));
     const now=this.context.currentTime;
+    this.carWait-=dt;this.carSirenWait-=dt;this.trackWait-=dt;
+    if(vehicles.carEngine>0&&this.carWait<=0){this.play('car-engine',{level:vehicles.carEngine});this.carWait=.14;}
+    if(vehicles.carSiren>0&&this.carSirenWait<=0){this.play('car-siren',{level:vehicles.carSiren});this.carSirenWait=1.15;}
+    if(vehicles.tankEngine>0&&this.trackWait<=0){this.play('tank-engine',{level:vehicles.tankEngine});this.trackWait=.18;}
     // Never catch up minutes of audio after backgrounding a browser tab.
     if(this.nextBeat<now-.15)this.nextBeat=now+.025;
     let scheduled=0;

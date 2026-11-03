@@ -1,5 +1,5 @@
 export class PlayerVitals {
-  constructor(){this.health=3;this.stamina=100;this.invulnerable=0;this.recoveryDelay=0;this.exhausted=false;this.running=false;this.drinkRemaining=0;}
+  constructor(){this.maxHealth=1;this.health=1;this.stamina=100;this.invulnerable=0;this.recoveryDelay=0;this.exhausted=false;this.running=false;this.drinkRemaining=0;}
   useItem(type){
     if(this.health===0||!['drink','chocolate'].includes(type))return false;
     this.stamina=100;this.exhausted=false;this.recoveryDelay=0;
@@ -30,6 +30,15 @@ export class PlayerVitals {
   }
   hit(){
     if(this.invulnerable>0||this.health===0)return false;
-    this.health--;this.invulnerable=1.5;return true;
+    this.health--;
+    this.invulnerable=1.5;
+    this.stamina=100;
+    this.exhausted=false;
+    this.recoveryDelay=0;
+    return true;
+  }
+  kill(){
+    if(this.health===0)return false;
+    this.health=0;this.running=false;return true;
   }
 }
